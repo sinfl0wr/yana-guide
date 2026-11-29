@@ -79,9 +79,13 @@ src="https://www.facebook.com/tr?id=1890747218539812&ev=PageView&noscript=1"
 {
 const SLUG='prednaznachenie';
 document.querySelectorAll('.go').forEach(a=>a.addEventListener('click',e=>{
-  e.preventDefault();const u=a.href;let done=false;const go=()=>{if(!done){done=true;location.href=u}};
+  e.preventDefault();const u=a.href;const code=u.split('/+')[1];
   try{fbq('track','Lead',{content_name:SLUG})}catch(_){}
-  setTimeout(go,300);
+  setTimeout(()=>{
+    location.href='tg://join?invite='+code;
+    const fb=setTimeout(()=>{if(!document.hidden)location.href=u},1500);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(fb)},{once:true});
+  },300);
 }));
 }
 </script>
