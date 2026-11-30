@@ -57,13 +57,17 @@ const TOPICS = {
 };
 const FREE = ["dengi", "otnosheniya", "deti", "prednaznachenie"];
 
+const BACK = [{ text: "⬅️ Все темы", callback_data: "menu" }];
+const BACK_TEXT = "⬅️ Назад к темам";
+const backKb = () => ({ inline_keyboard: [BACK] });
+
 const UROK_TEXT =
   `Видеоурок стоит ${PRICE}, оплата через Kaspi.\n\n` +
   `Нажми кнопку ниже или напиши номер телефона, привязанный к Kaspi, — мы выставим счёт. ` +
   `Как только оплата пройдёт, урок придёт в этот чат.`;
 
 const PHONE_KEYBOARD = {
-  keyboard: [[{ text: "📱 Отправить мой номер", request_contact: true }]],
+  keyboard: [[{ text: "📱 Отправить мой номер", request_contact: true }], [{ text: BACK_TEXT }]],
   resize_keyboard: true,
   one_time_keyboard: true,
 };
@@ -137,6 +141,7 @@ function subscribeAsk(key) {
       reply_markup: { inline_keyboard: [
         [{ text: "📢 Подписаться на канал", url: CHANNEL_LINKS[key] || CHANNEL_LINKS.menu }],
         [{ text: "✅ Я подписалась", callback_data: `chk:${key}` }],
+        BACK,
       ] },
     },
   };
@@ -146,10 +151,11 @@ function subscribeAsk(key) {
 async function sendPdf(env, chatId, key) {
   const t = TOPICS[key];
   const pdf = await fetch(`${MATERIALS}/${t.file}`);
-  if (!pdf.ok) return say(env, chatId, "Не получилось отправить файл, попробуй ещё раз через минуту.");
+  if (!pdf.ok) return say(env, chatId, "Не получилось отправить файл, попробуй ещё раз через минуту.", { reply_markup: backKb() });
   const form = new FormData();
   form.append("chat_id", String(chatId));
   form.append("caption", t.text);
+  form.append("reply_markup", JSON.stringify(backKb()));
   form.append("document", new File([await pdf.arrayBuffer()], t.filename, { type: "application/pdf" }));
   await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
   await bump(env, `got:${key}`);
@@ -172,6 +178,7 @@ async function giveLesson(env, buyerId) {
     caption: "Оплата прошла — вот твой видеоурок. Приятного просмотра!",
     protect_content: true,
     supports_streaming: true,
+    reply_markup: backKb(),
   });
   await bump(env, "got:urok");
   return true;
@@ -219,7 +226,7 @@ async function handlePhone(env, msg, phone) {
   await bump(env, "req:urok");
   return say(env, msg.chat.id, `Номер получен 🙌 Мы выставим счёт в Kaspi на ${PRICE}. После оплаты урок придёт сюда.`, {
     reply_markup: { remove_keyboard: true },
-  });
+  }).then(() => say(env, msg.chat.id, "Пока ждёшь — можешь забрать бесплатные материалы 👇", { reply_markup: menu() }));
 }
 
 // Обновить заявку у всех админов
@@ -238,10 +245,11 @@ async function handleCallback(env, cb) {
   const [kind, value] = cb.data.split(":");
   const chatId = cb.message.chat.id;
 
+  if (kind === "menu") return sendTopic(env, chatId, cb.from.id, null);
   if (kind === "t") return sendTopic(env, chatId, cb.from.id, value);
   if (kind === "chk") {
     if (await isSubscribed(env, cb.from.id)) return sendPdf(env, chatId, value);
-    return say(env, chatId, "Пока не вижу подписки 🙈 Нажми «Подписаться на канал», вступи и потом снова «Я подписалась».");
+    { const ask = subscribeAsk(value); return say(env, chatId, `Пока не вижу подписки 🙈\n\n${ask.text}`, ask.extra); }
   }
 
   if (!(await isAdmin(env, chatId))) return;
@@ -252,7 +260,7 @@ async function handleCallback(env, cb) {
     return say(env, chatId, "⚠️ Видео не загружено — пришли его боту и нажми «Оплачено» ещё раз.");
   }
   if (kind === "deny") {
-    await say(env, value, `Оплата пока не прошла. Если это ошибка — напиши @${CONTACT}.`);
+    await say(env, value, `Оплата пока не прошла. Если это ошибка — напиши @${CONTACT}.`, { reply_markup: backKb() });
     return markRequest(env, value, cb.message, "❌ Отклонено", by);
   }
 }
@@ -267,6 +275,7 @@ export default {
         secret_token: await webhookSecret(env),
         allowed_updates: ["message", "callback_query", "my_chat_member"],
       });
+      await api(env, "setMyCommands", { commands: [{ command: "start", description: "📚 Все материалы" }] });
       return new Response(JSON.stringify(r), { headers: { "content-type": "application/json" } });
     }
     if (request.method !== "POST") return new Response("ok");
@@ -322,6 +331,12 @@ export default {
 
     if (await isAdmin(env, msg.chat.id)) {
       await handleAdminMessage(env, msg);
+      return new Response("ok");
+    }
+
+    if (msg.text === BACK_TEXT) {
+      await say(env, msg.chat.id, "Ок 👌", { reply_markup: { remove_keyboard: true } });
+      await sendTopic(env, msg.chat.id, msg.from.id, null);
       return new Response("ok");
     }
 
