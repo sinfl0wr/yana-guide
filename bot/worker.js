@@ -88,7 +88,6 @@ async function sendTopic(env, chatId, key) {
   const t = TOPICS[key];
   if (!t) return say(env, chatId, "Привет! Выбери тему — пришлю материал 👇", { reply_markup: menu() });
   if (key === "urok") {
-    await env.STORE.put(`awaiting:${chatId}`, "1", { expirationTtl: 60 * 60 * 24 * 7 });
     return say(env, chatId, UROK_TEXT, { reply_markup: PHONE_KEYBOARD });
   }
   return sendPdf(env, chatId, t);
@@ -120,7 +119,6 @@ async function handleAdminMessage(env, msg) {
 async function handlePhone(env, msg, phone) {
   const admin = await env.STORE.get("admin_chat");
   const done = { reply_markup: { remove_keyboard: true } };
-  await env.STORE.delete(`awaiting:${msg.chat.id}`);
   const who = [msg.from.first_name, msg.from.last_name].filter(Boolean).join(" ") + (msg.from.username ? ` (@${msg.from.username})` : "");
   if (admin) {
     await say(env, admin, `🎥 Заявка на видеоурок\n${who}\nKaspi: ${phone}\n\nВыстави счёт на ${PRICE}, после оплаты нажми «Оплачено».`, {
@@ -202,7 +200,7 @@ export default {
     }
 
     const phone = msg.contact?.phone_number || (msg.text && /^\+?[\d\s()-]{10,}$/.test(msg.text.trim()) ? msg.text.trim() : null);
-    if (phone && (await env.STORE.get(`awaiting:${msg.chat.id}`))) {
+    if (phone) {
       await handlePhone(env, msg, phone);
       return new Response("ok");
     }
