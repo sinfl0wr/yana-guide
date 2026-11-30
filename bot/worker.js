@@ -103,16 +103,22 @@ async function addAdmin(env, chatId) {
 }
 
 // ---------- статистика ----------
+const day = (offset = 0) => new Date(Date.now() + 5 * 3600e3 - offset * 864e5).toISOString().slice(0, 10); // время Астаны
 async function bump(env, key) {
-  const n = Number((await env.STORE.get(`stat:${key}`)) || 0) + 1;
-  await env.STORE.put(`stat:${key}`, String(n));
+  for (const k of [`stat:${key}`, `stat:${key}:${day()}`]) {
+    const n = Number((await env.STORE.get(k)) || 0) + 1;
+    await env.STORE.put(k, String(n), k.includes(":20") ? { expirationTtl: 60 * 60 * 24 * 120 } : undefined);
+  }
 }
 async function statsText(env) {
   const num = async (k) => Number((await env.STORE.get(`stat:${k}`)) || 0);
-  const rows = [];
-  for (const k of FREE) rows.push(`${TOPICS[k].title}: открыли ${await num(`start:${k}`)}, получили PDF ${await num(`got:${k}`)}`);
-  rows.push(`${TOPICS.urok.title}: открыли ${await num("start:urok")}, заявок ${await num("req:urok")}, выдано ${await num("got:urok")}`);
-  return `📊 Статистика бота\n\n${rows.join("\n")}\n\n«Открыли» — нажали Start по ссылке темы. «Получили» — подписались и забрали материал.`;
+  const tri = async (k) => `${await num(`${k}:${day()}`)} · ${await num(`${k}:${day(1)}`)} · ${await num(k)}`;
+  const blocks = [];
+  for (const k of FREE) {
+    blocks.push(`${TOPICS[k].title}\n   открыли: ${await tri(`start:${k}`)}\n   получили PDF: ${await tri(`got:${k}`)}`);
+  }
+  blocks.push(`${TOPICS.urok.title}\n   открыли: ${await tri("start:urok")}\n   заявок: ${await tri("req:urok")}\n   выдано: ${await tri("got:urok")}`);
+  return `📊 Статистика бота\nсегодня · вчера · всего\n\n${blocks.join("\n\n")}\n\n«Открыли» — нажали Start по ссылке темы. «Получили PDF» — подписались и забрали материал.`;
 }
 
 // ---------- подписка ----------
