@@ -207,7 +207,7 @@ async function handlePhone(env, msg, phone) {
   const who = [msg.from.first_name, msg.from.last_name].filter(Boolean).join(" ") + (msg.from.username ? ` (@${msg.from.username})` : "");
   const sent = [];
   for (const admin of admins) {
-    const r = await say(env, admin, `🎥 Заявка на видеоурок\n${who}\nKaspi: ${phone}\n\nВыстави счёт на ${PRICE}, после оплаты нажми «Оплачено».`, {
+    const r = await say(env, admin, `🔔 ВЫСТАВИТЬ СЧЁТ — ${PRICE}\n\n🎥 Видеоурок\n${who}\nKaspi: ${phone}\n\nПосле оплаты нажми «Оплачено».`, {
       reply_markup: { inline_keyboard: [[
         { text: "✅ Оплачено — выдать урок", callback_data: `give:${msg.chat.id}` },
         { text: "❌ Отклонить", callback_data: `deny:${msg.chat.id}` },
