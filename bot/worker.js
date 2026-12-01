@@ -199,13 +199,16 @@ async function sendPdf(env, chatId, key, via = "link") {
   await upsell(env, chatId);
 }
 
+// Админам приходит всегда (для проверки), остальным — не чаще раза в 3 дня
 async function upsell(env, chatId) {
   const mark = `upsold:${chatId}`;
-  if (await env.STORE.get(mark)) return;
-  await env.STORE.put(mark, "1", { expirationTtl: 60 * 60 * 24 * 3 });
-  await say(env, chatId, UPSELL_TEXT, {
+  const admin = await isAdmin(env, chatId);
+  if (!admin && (await env.STORE.get(mark))) return;
+  const r = await say(env, chatId, UPSELL_TEXT, {
     reply_markup: { inline_keyboard: [[{ text: `🎥 Хочу урок — ${PRICE}`, callback_data: "up" }], BACK] },
   });
+  if (!r.ok) return console.log("upsell failed", chatId, JSON.stringify(r));
+  if (!admin) await env.STORE.put(mark, "1", { expirationTtl: 60 * 60 * 24 * 3 });
 }
 
 async function sendTopic(env, chatId, userId, key, via = "link") {
