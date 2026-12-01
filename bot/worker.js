@@ -204,6 +204,8 @@ async function upsell(env, chatId) {
   const mark = `upsold:${chatId}`;
   const admin = await isAdmin(env, chatId);
   if (!admin && (await env.STORE.get(mark))) return;
+  await api(env, "sendChatAction", { chat_id: chatId, action: "typing" });
+  await new Promise((res) => setTimeout(res, 2000)); // пауза, чтобы сообщение не слипалось с PDF
   const r = await say(env, chatId, UPSELL_TEXT, {
     reply_markup: { inline_keyboard: [[{ text: `🎥 Хочу урок — ${PRICE}`, callback_data: "up" }], BACK] },
   });
