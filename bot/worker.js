@@ -9,6 +9,8 @@
 // После деплоя открыть https://<воркер>.workers.dev/setup.
 //
 // Команды админа: /admin — статус, /invite — код для коллеги, /stats — статистика.
+// Статистика: действия админов не считаются; /stats показывает уникальных людей.
+// После выдачи гайда бот присылает сообщение про видеоурок (раз в 3 дня на человека).
 // Коллега: /admin КОД.
 
 const MATERIALS = "https://chigarkova.pages.dev/materials";
@@ -66,6 +68,19 @@ const UROK_TEXT =
   `Нажми кнопку ниже или напиши номер телефона, привязанный к Kaspi, — мы выставим счёт. ` +
   `Как только оплата пройдёт, урок придёт в этот чат.`;
 
+// Сообщение про урок после выдачи гайда (не чаще раза в 3 дня одному человеку)
+const UPSELL_TEXT =
+  `🎥 Хочешь разобраться глубже?\n\n` +
+  `Бывает так: люди и декорации меняются, а ситуация повторяется — те же ссоры, ` +
+  `те же сложности с деньгами, то же чувство «я не на своём месте».\n\n` +
+  `В видеоуроке (24 минуты) Яна разбирает, почему сценарии повторяются и откуда они берутся — ` +
+  `в отношениях, деньгах, воспитании детей и реализации.\n\n` +
+  `После урока ты:\n` +
+  `• увидишь, какой сценарий повторяется в твоей жизни;\n` +
+  `• поймёшь, откуда он взялся;\n` +
+  `• узнаешь, как разорвать этот круг.\n\n` +
+  `Стоимость — ${PRICE}, оплата через Kaspi. Урок придёт сюда, в чат.`;
+
 const PHONE_KEYBOARD = {
   keyboard: [[{ text: "📱 Отправить мой номер", request_contact: true }], [{ text: BACK_TEXT }]],
   resize_keyboard: true,
@@ -104,7 +119,17 @@ async function addAdmin(env, chatId) {
   const list = await getAdmins(env);
   if (!list.includes(String(chatId))) list.push(String(chatId));
   await env.STORE.put("admins", JSON.stringify(list));
+  await setAdminCommands(env, chatId);
 }
+// Меню команд в чате админа: при вводе «/» видны /stats, /invite, /admin
+const ADMIN_COMMANDS = [
+  { command: "stats", description: "📊 Статистика" },
+  { command: "invite", description: "👤 Добавить админа" },
+  { command: "admin", description: "⚙️ Статус бота" },
+  { command: "start", description: "📚 Все материалы" },
+];
+const setAdminCommands = (env, chatId) =>
+  api(env, "setMyCommands", { commands: ADMIN_COMMANDS, scope: { type: "chat", chat_id: Number(chatId) } });
 
 // ---------- статистика ----------
 const day = (offset = 0) => new Date(Date.now() + 5 * 3600e3 - offset * 864e5).toISOString().slice(0, 10); // время Астаны
@@ -114,15 +139,26 @@ async function bump(env, key) {
     await env.STORE.put(k, String(n), k.includes(":20") ? { expirationTtl: 60 * 60 * 24 * 120 } : undefined);
   }
 }
+// Событие от пользователя: админов не считаем; u:<имя> — уникальные люди (каждый один раз)
+async function track(env, name, userId) {
+  if (await isAdmin(env, userId)) return;
+  await bump(env, name);
+  const seen = `seen:${name}:${userId}`;
+  if (await env.STORE.get(seen)) return;
+  await env.STORE.put(seen, "1", { expirationTtl: 60 * 60 * 24 * 365 });
+  await bump(env, `u:${name}`);
+}
 async function statsText(env) {
   const num = async (k) => Number((await env.STORE.get(`stat:${k}`)) || 0);
-  const tri = async (k) => `${await num(`${k}:${day()}`)} · ${await num(`${k}:${day(1)}`)} · ${await num(k)}`;
+  const tri = async (k) => `${await num(`u:${k}:${day()}`)} · ${await num(`u:${k}:${day(1)}`)} · ${await num(`u:${k}`)}`;
   const blocks = [];
   for (const k of FREE) {
-    blocks.push(`${TOPICS[k].title}\n   открыли: ${await tri(`start:${k}`)}\n   получили PDF: ${await tri(`got:${k}`)}`);
+    blocks.push(`${TOPICS[k].title}\n   открыли по ссылке: ${await tri(`start:${k}`)}\n   получили PDF: ${await tri(`got:${k}`)}\n   ↳ из них через меню: ${await tri(`gotm:${k}`)}`);
   }
-  blocks.push(`${TOPICS.urok.title}\n   открыли: ${await tri("start:urok")}\n   заявок: ${await tri("req:urok")}\n   выдано: ${await tri("got:urok")}`);
-  return `📊 Статистика бота\nсегодня · вчера · всего\n\n${blocks.join("\n\n")}\n\n«Открыли» — нажали Start по ссылке темы. «Получили PDF» — подписались и забрали материал.`;
+  blocks.push(`${TOPICS.urok.title}\n   открыли по ссылке: ${await tri("start:urok")}\n   нажали «Хочу урок» после гайда: ${await tri("up:urok")}\n   заявок: ${await tri("req:urok")}\n   выдано: ${await tri("got:urok")}`);
+  return `📊 Статистика бота — люди, без админов\nсегодня · вчера · всего\n\n${blocks.join("\n\n")}\n\n` +
+    `Каждый человек считается один раз, «сегодня» — новые люди за день.\n` +
+    `«Открыли по ссылке» — нажали Start по ссылке темы. «Получили PDF» — подписались и забрали файл любым путём; «через меню» — открыли тему кнопкой в боте, а не по ссылке.`;
 }
 
 // ---------- подписка ----------
@@ -133,14 +169,14 @@ async function isSubscribed(env, userId) {
   return r.ok && ["creator", "administrator", "member", "restricted"].includes(r.result?.status);
 }
 
-function subscribeAsk(key) {
+function subscribeAsk(key, via = "link") {
   const t = TOPICS[key];
   return {
     text: `Чтобы получить ${t.gift}, подпишись на канал Яны 👇\n\nПосле подписки вернись сюда и нажми «Я подписалась».`,
     extra: {
       reply_markup: { inline_keyboard: [
         [{ text: "📢 Подписаться на канал", url: CHANNEL_LINKS[key] || CHANNEL_LINKS.menu }],
-        [{ text: "✅ Я подписалась", callback_data: `chk:${key}` }],
+        [{ text: "✅ Я подписалась", callback_data: `chk:${key}:${via === "menu" ? "m" : "l"}` }],
         BACK,
       ] },
     },
@@ -148,7 +184,7 @@ function subscribeAsk(key) {
 }
 
 // ---------- выдача ----------
-async function sendPdf(env, chatId, key) {
+async function sendPdf(env, chatId, key, via = "link") {
   const t = TOPICS[key];
   const pdf = await fetch(`${MATERIALS}/${t.file}`);
   if (!pdf.ok) return say(env, chatId, "Не получилось отправить файл, попробуй ещё раз через минуту.", { reply_markup: backKb() });
@@ -158,14 +194,25 @@ async function sendPdf(env, chatId, key) {
   form.append("reply_markup", JSON.stringify(backKb()));
   form.append("document", new File([await pdf.arrayBuffer()], t.filename, { type: "application/pdf" }));
   await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
-  await bump(env, `got:${key}`);
+  await track(env, `got:${key}`, chatId);
+  if (via === "menu") await track(env, `gotm:${key}`, chatId);
+  await upsell(env, chatId);
 }
 
-async function sendTopic(env, chatId, userId, key) {
+async function upsell(env, chatId) {
+  const mark = `upsold:${chatId}`;
+  if (await env.STORE.get(mark)) return;
+  await env.STORE.put(mark, "1", { expirationTtl: 60 * 60 * 24 * 3 });
+  await say(env, chatId, UPSELL_TEXT, {
+    reply_markup: { inline_keyboard: [[{ text: `🎥 Хочу урок — ${PRICE}`, callback_data: "up" }], BACK] },
+  });
+}
+
+async function sendTopic(env, chatId, userId, key, via = "link") {
   if (!TOPICS[key]) return say(env, chatId, "Привет! Выбери тему — пришлю материал 👇", { reply_markup: menu() });
   if (key === "urok") return say(env, chatId, UROK_TEXT, { reply_markup: PHONE_KEYBOARD });
-  if (await isSubscribed(env, userId)) return sendPdf(env, chatId, key);
-  const ask = subscribeAsk(key);
+  if (await isSubscribed(env, userId)) return sendPdf(env, chatId, key, via);
+  const ask = subscribeAsk(key, via);
   return say(env, chatId, ask.text, ask.extra);
 }
 
@@ -180,7 +227,7 @@ async function giveLesson(env, buyerId) {
     supports_streaming: true,
     reply_markup: backKb(),
   });
-  await bump(env, "got:urok");
+  await track(env, "got:urok", buyerId);
   return true;
 }
 
@@ -223,7 +270,7 @@ async function handlePhone(env, msg, phone) {
     if (r.ok) sent.push([admin, r.result.message_id]);
   }
   await env.STORE.put(`req:${msg.chat.id}`, JSON.stringify(sent), { expirationTtl: 60 * 60 * 24 * 30 });
-  await bump(env, "req:urok");
+  await track(env, "req:urok", msg.chat.id);
   return say(env, msg.chat.id, `Номер получен 🙌 Мы выставим счёт в Kaspi на ${PRICE}. После оплаты урок придёт сюда.`, {
     reply_markup: { remove_keyboard: true },
   }).then(() => say(env, msg.chat.id, "Пока ждёшь — можешь забрать бесплатные материалы 👇", { reply_markup: menu() }));
@@ -242,14 +289,19 @@ async function markRequest(env, buyerId, cbMessage, status, by) {
 
 async function handleCallback(env, cb) {
   await api(env, "answerCallbackQuery", { callback_query_id: cb.id });
-  const [kind, value] = cb.data.split(":");
+  const [kind, value, src] = cb.data.split(":");
   const chatId = cb.message.chat.id;
 
   if (kind === "menu") return sendTopic(env, chatId, cb.from.id, null);
-  if (kind === "t") return sendTopic(env, chatId, cb.from.id, value);
+  if (kind === "t") return sendTopic(env, chatId, cb.from.id, value, "menu");
+  if (kind === "up") {
+    await track(env, "up:urok", cb.from.id);
+    return sendTopic(env, chatId, cb.from.id, "urok");
+  }
   if (kind === "chk") {
-    if (await isSubscribed(env, cb.from.id)) return sendPdf(env, chatId, value);
-    { const ask = subscribeAsk(value); return say(env, chatId, `Пока не вижу подписки 🙈\n\n${ask.text}`, ask.extra); }
+    const via = src === "m" ? "menu" : "link";
+    if (await isSubscribed(env, cb.from.id)) return sendPdf(env, chatId, value, via);
+    { const ask = subscribeAsk(value, via); return say(env, chatId, `Пока не вижу подписки 🙈\n\n${ask.text}`, ask.extra); }
   }
 
   if (!(await isAdmin(env, chatId))) return;
@@ -276,6 +328,7 @@ export default {
         allowed_updates: ["message", "callback_query", "my_chat_member"],
       });
       await api(env, "setMyCommands", { commands: [{ command: "start", description: "📚 Все материалы" }] });
+      for (const a of await getAdmins(env)) await setAdminCommands(env, a);
       return new Response(JSON.stringify(r), { headers: { "content-type": "application/json" } });
     }
     if (request.method !== "POST") return new Response("ok");
@@ -324,7 +377,7 @@ export default {
 
     if (msg.text?.startsWith("/start")) {
       const key = msg.text.split(" ")[1];
-      if (TOPICS[key]) await bump(env, `start:${key}`);
+      if (TOPICS[key]) await track(env, `start:${key}`, msg.from.id);
       await sendTopic(env, msg.chat.id, msg.from.id, key);
       return new Response("ok");
     }
