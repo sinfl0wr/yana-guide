@@ -78,7 +78,7 @@ const UPSELL_TEXT =
   `После урока ты:\n` +
   `• увидишь, какой сценарий повторяется в твоей жизни;\n` +
   `• поймёшь, откуда он взялся;\n` +
-  `• узнаешь, с чего начать из него выходить.\n\n` +
+  `• поймёшь, как разорвать этот круг.\n\n` +
   `Стоимость — ${PRICE}, оплата через Kaspi. Урок придёт сюда, в чат.`;
 
 const PHONE_KEYBOARD = {
@@ -119,7 +119,17 @@ async function addAdmin(env, chatId) {
   const list = await getAdmins(env);
   if (!list.includes(String(chatId))) list.push(String(chatId));
   await env.STORE.put("admins", JSON.stringify(list));
+  await setAdminCommands(env, chatId);
 }
+// Меню команд в чате админа: при вводе «/» видны /stats, /invite, /admin
+const ADMIN_COMMANDS = [
+  { command: "stats", description: "📊 Статистика" },
+  { command: "invite", description: "👤 Добавить админа" },
+  { command: "admin", description: "⚙️ Статус бота" },
+  { command: "start", description: "📚 Все материалы" },
+];
+const setAdminCommands = (env, chatId) =>
+  api(env, "setMyCommands", { commands: ADMIN_COMMANDS, scope: { type: "chat", chat_id: Number(chatId) } });
 
 // ---------- статистика ----------
 const day = (offset = 0) => new Date(Date.now() + 5 * 3600e3 - offset * 864e5).toISOString().slice(0, 10); // время Астаны
@@ -318,6 +328,7 @@ export default {
         allowed_updates: ["message", "callback_query", "my_chat_member"],
       });
       await api(env, "setMyCommands", { commands: [{ command: "start", description: "📚 Все материалы" }] });
+      for (const a of await getAdmins(env)) await setAdminCommands(env, a);
       return new Response(JSON.stringify(r), { headers: { "content-type": "application/json" } });
     }
     if (request.method !== "POST") return new Response("ok");
