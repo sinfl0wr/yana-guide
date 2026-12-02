@@ -150,15 +150,25 @@ async function track(env, name, userId) {
 }
 async function statsText(env) {
   const num = async (k) => Number((await env.STORE.get(`stat:${k}`)) || 0);
-  const tri = async (k) => `${await num(`u:${k}:${day()}`)} · ${await num(`u:${k}:${day(1)}`)} · ${await num(`u:${k}`)}`;
-  const blocks = [];
+  const pad = (v, n) => String(v).padStart(n);
+  const row = async (label, k) =>
+    label.padEnd(13) + pad(await num(`u:${k}:${day()}`), 4) + pad(await num(`u:${k}:${day(1)}`), 5) + pad(await num(`u:${k}`), 6);
+  const NAMES = { dengi: "ДЕНЬГИ", otnosheniya: "ОТНОШЕНИЯ", deti: "ДЕТИ", prednaznachenie: "ПРЕДНАЗНАЧЕНИЕ" };
+  const lines = ["".padEnd(13) + pad("Сег", 4) + pad("Вчр", 5) + pad("Всего", 6)];
   for (const k of FREE) {
-    blocks.push(`${TOPICS[k].title}\n   открыли по ссылке: ${await tri(`start:${k}`)}\n   получили PDF: ${await tri(`got:${k}`)}\n   ↳ из них через меню: ${await tri(`gotm:${k}`)}`);
+    lines.push("", NAMES[k],
+      await row(" Открыли", `start:${k}`),
+      await row(" Получили PDF", `got:${k}`),
+      await row("  через меню", `gotm:${k}`));
   }
-  blocks.push(`${TOPICS.urok.title}\n   открыли по ссылке: ${await tri("start:urok")}\n   нажали «Хочу урок» после гайда: ${await tri("up:urok")}\n   заявок: ${await tri("req:urok")}\n   выдано: ${await tri("got:urok")}`);
-  return `📊 Статистика бота — люди, без админов\nсегодня · вчера · всего\n\n${blocks.join("\n\n")}\n\n` +
-    `Каждый человек считается один раз, «сегодня» — новые люди за день.\n` +
-    `«Открыли по ссылке» — нажали Start по ссылке темы. «Получили PDF» — подписались и забрали файл любым путём; «через меню» — открыли тему кнопкой в боте, а не по ссылке.`;
+  lines.push("", `УРОК ${PRICE}`,
+    await row(" Открыли", "start:urok"),
+    await row(" «Хочу урок»", "up:urok"),
+    await row(" Заявки", "req:urok"),
+    await row(" Выдано", "got:urok"));
+  return `📊 <b>Статистика бота</b> — люди, без админов\n<pre>${lines.join("\n")}</pre>\n` +
+    `Сутки — с 00:00 по Астане. Каждый человек считается один раз.\n` +
+    `Открыли — Start по ссылке темы. Получили PDF — любым путём; через меню — кнопкой в боте, а не по ссылке. «Хочу урок» — нажали кнопку после гайда.`;
 }
 
 // ---------- подписка ----------
@@ -245,7 +255,7 @@ async function handleAdminMessage(env, msg) {
     await say(env, chatId, "Перешли коллеге сообщение ниже. Код одноразовый и действует 24 часа.");
     return say(env, chatId, `Открой @YanaChigarkovaBot и отправь:\n/admin ${code}`);
   }
-  if (msg.text === "/stats") return say(env, chatId, await statsText(env));
+  if (msg.text === "/stats") return say(env, chatId, await statsText(env), { parse_mode: "HTML" });
 
   const video = msg.video || (msg.document?.mime_type?.startsWith("video/") ? msg.document : null);
   if (video) {
