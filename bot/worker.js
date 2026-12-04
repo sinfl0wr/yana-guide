@@ -95,18 +95,40 @@ const apipay = async (env, path, body) => {
   return { status: res.status, data };
 };
 
+// Организация с каталогом требует cart_items: ищем в каталоге ApiPay позицию «…урок…» за 2 000 ₸
+async function catalogItemId(env) {
+  const cached = await env.STORE.get(`apipay:item:${payMode(env)}`);
+  if (cached) return Number(cached);
+  const { status, data } = await apipay(env, "/catalog?per_page=100&search=" + encodeURIComponent("урок"));
+  const items = data?.data || [];
+  const item =
+    items.find((i) => i.sellable && Number(i.selling_price) === PRICE_KZT && /урок/i.test(i.name)) ||
+    items.find((i) => i.sellable && /урок/i.test(i.name));
+  if (!item) {
+    console.log("apipay: в каталоге нет продаваемой позиции «урок»", status,
+      JSON.stringify(items.map((i) => [i.id, i.name, i.selling_price, i.status, i.sellable])));
+    return null;
+  }
+  await env.STORE.put(`apipay:item:${payMode(env)}`, String(item.id), { expirationTtl: 60 * 60 * 6 });
+  return item.id;
+}
+
 // Ссылка на оплату для человека: одна на человека, переиспользуется, пока не оплачена
 async function paymentLink(env, chatId, from) {
   const saved = await env.STORE.get(`paylink:${chatId}`, "json");
   if (saved?.url && (saved.mode || "sandbox") === payMode(env)) return saved.url;
   const key = `tg${chatId}-${Date.now()}`;
-  const { status, data } = await apipay(env, "/invoices/qr", {
-    static: true,
-    amount: PRICE_KZT,
-    description: KASPI_TITLE,
-    external_order_id: key,
-    external_order_id_idempotency: key,
-  });
+  const body = { static: true, amount: PRICE_KZT, description: KASPI_TITLE, external_order_id: key, external_order_id_idempotency: key };
+  let { status, data } = await apipay(env, "/invoices/qr", body);
+  if (status === 422 && data?.error_code === "catalog_requires_cart_items") {
+    const itemId = await catalogItemId(env);
+    if (itemId) {
+      delete body.amount;
+      body.cart_items = [{ catalog_item_id: itemId, count: 1 }];
+      body.external_order_id_idempotency = `${key}-c`;
+      ({ status, data } = await apipay(env, "/invoices/qr", body));
+    }
+  }
   if (![201, 409].includes(status) || !data?.payment_url) {
     console.log("apipay link failed", status, JSON.stringify(data));
     return null;
