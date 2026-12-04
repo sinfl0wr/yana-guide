@@ -76,6 +76,14 @@ const APIPAY = "https://api.apipay.kz/api/v1";
 const PRICE_KZT = 2000;
 const KASPI_TITLE = "Видеоурок Яны Чигарьковой"; // видно в Kaspi, до 60 символов
 
+const payMode = (env) => (env.APIPAY_MODE === "sandbox" ? "sandbox" : "live");
+// Оплата/ссылка из песочницы не действует в боевом режиме и наоборот
+async function paidRecord(env, chatId) {
+  const p = await env.STORE.get(`paid:${chatId}`, "json");
+  if (!p) return null;
+  return (p.mode || "sandbox") === payMode(env) ? p : null; // записи без mode — из песочного теста
+}
+
 const apipay = async (env, path, body) => {
   const res = await fetch(`${APIPAY}${path}`, {
     method: body ? "POST" : "GET",
@@ -90,7 +98,7 @@ const apipay = async (env, path, body) => {
 // Ссылка на оплату для человека: одна на человека, переиспользуется, пока не оплачена
 async function paymentLink(env, chatId, from) {
   const saved = await env.STORE.get(`paylink:${chatId}`, "json");
-  if (saved?.url) return saved.url;
+  if (saved?.url && (saved.mode || "sandbox") === payMode(env)) return saved.url;
   const key = `tg${chatId}-${Date.now()}`;
   const { status, data } = await apipay(env, "/invoices/qr", {
     static: true,
@@ -105,14 +113,14 @@ async function paymentLink(env, chatId, from) {
   }
   const who = [from?.first_name, from?.last_name].filter(Boolean).join(" ") + (from?.username ? ` (@${from.username})` : "");
   const ttl = { expirationTtl: 60 * 60 * 24 * 60 };
-  await env.STORE.put(`paylink:${chatId}`, JSON.stringify({ url: data.payment_url, qr: data.static_qr_id }), ttl);
+  await env.STORE.put(`paylink:${chatId}`, JSON.stringify({ url: data.payment_url, qr: data.static_qr_id, mode: payMode(env) }), ttl);
   if (data.static_qr_id) await env.STORE.put(`payqr:${data.static_qr_id}`, JSON.stringify({ chatId, who }), ttl);
   await env.STORE.put(`payorder:${key}`, JSON.stringify({ chatId, who }), ttl);
   return data.payment_url;
 }
 
 async function offerLesson(env, chatId, from) {
-  if (await env.STORE.get(`paid:${chatId}`)) {
+  if (await paidRecord(env, chatId)) {
     await say(env, chatId, "Ты уже оплатила урок 🙌 Отправляю ещё раз.");
     return giveLesson(env, chatId, { count: false });
   }
@@ -154,7 +162,7 @@ async function handleApipay(request, env) {
 
   try {
     await env.STORE.put(done, "1", { expirationTtl: 60 * 60 * 24 * 365 });
-    await env.STORE.put(`paid:${order.chatId}`, JSON.stringify({ invoice: inv.id, at: new Date().toISOString() }));
+    await env.STORE.put(`paid:${order.chatId}`, JSON.stringify({ invoice: inv.id, at: new Date().toISOString(), mode: payMode(env) }));
     await env.STORE.delete(`paylink:${order.chatId}`);
     const ok = await giveLesson(env, order.chatId);
     for (const a of await getAdmins(env)) {
