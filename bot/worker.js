@@ -68,6 +68,107 @@ const UROK_TEXT =
   `Нажми кнопку ниже или напиши номер телефона, привязанный к Kaspi, — мы выставим счёт. ` +
   `Как только оплата пройдёт, урок придёт в этот чат.`;
 
+// ---------- ApiPay (Kaspi): автоматическая оплата урока ----------
+// Секреты воркера: APIPAY_API_KEY, APIPAY_WEBHOOK_SECRET. Необязательно: APIPAY_MODE = "sandbox" для теста.
+// Вебхук в кабинете ApiPay: https://<воркер>.workers.dev/apipay
+// Без APIPAY_API_KEY бот работает по-старому: номер телефона → счёт вручную.
+const APIPAY = "https://api.apipay.kz/api/v1";
+const PRICE_KZT = 2000;
+const KASPI_TITLE = "Видеоурок Яны Чигарьковой"; // видно в Kaspi, до 60 символов
+
+const apipay = async (env, path, body) => {
+  const res = await fetch(`${APIPAY}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { "X-API-Key": env.APIPAY_API_KEY, "content-type": "application/json", accept: "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch {}
+  return { status: res.status, data };
+};
+
+// Ссылка на оплату для человека: одна на человека, переиспользуется, пока не оплачена
+async function paymentLink(env, chatId, from) {
+  const saved = await env.STORE.get(`paylink:${chatId}`, "json");
+  if (saved?.url) return saved.url;
+  const key = `tg${chatId}-${Date.now()}`;
+  const { status, data } = await apipay(env, "/invoices/qr", {
+    static: true,
+    amount: PRICE_KZT,
+    description: KASPI_TITLE,
+    external_order_id: key,
+    external_order_id_idempotency: key,
+  });
+  if (![201, 409].includes(status) || !data?.payment_url) {
+    console.log("apipay link failed", status, JSON.stringify(data));
+    return null;
+  }
+  const who = [from?.first_name, from?.last_name].filter(Boolean).join(" ") + (from?.username ? ` (@${from.username})` : "");
+  const ttl = { expirationTtl: 60 * 60 * 24 * 60 };
+  await env.STORE.put(`paylink:${chatId}`, JSON.stringify({ url: data.payment_url, qr: data.static_qr_id }), ttl);
+  if (data.static_qr_id) await env.STORE.put(`payqr:${data.static_qr_id}`, JSON.stringify({ chatId, who }), ttl);
+  await env.STORE.put(`payorder:${key}`, JSON.stringify({ chatId, who }), ttl);
+  return data.payment_url;
+}
+
+async function offerLesson(env, chatId, from) {
+  if (await env.STORE.get(`paid:${chatId}`)) {
+    await say(env, chatId, "Ты уже оплатила урок 🙌 Отправляю ещё раз.");
+    return giveLesson(env, chatId, { count: false });
+  }
+  const url = env.APIPAY_API_KEY ? await paymentLink(env, chatId, from) : null;
+  if (!url) return say(env, chatId, UROK_TEXT, { reply_markup: PHONE_KEYBOARD }); // запасной путь — счёт вручную
+  await track(env, "link:urok", chatId);
+  return say(env, chatId,
+    `Видеоурок — ${PRICE}.\n\nНажми кнопку и оплати в Kaspi — урок придёт сюда автоматически сразу после оплаты.`,
+    { reply_markup: { inline_keyboard: [[{ text: `💳 Оплатить ${PRICE} в Kaspi`, url }], BACK] } });
+}
+
+async function hmacOk(secret, raw, header) {
+  if (!secret || !header?.startsWith("sha256=")) return false;
+  const hex = header.slice(7).trim();
+  if (!/^[0-9a-f]{64}$/i.test(hex)) return false;
+  const sig = new Uint8Array(hex.match(/../g).map((h) => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  return crypto.subtle.verify("HMAC", key, sig, raw);
+}
+
+async function handleApipay(request, env) {
+  const raw = await request.arrayBuffer();
+  if (!(await hmacOk(env.APIPAY_WEBHOOK_SECRET, raw, request.headers.get("X-Webhook-Signature")))) {
+    return new Response("bad signature", { status: 401 });
+  }
+  let ev;
+  try { ev = JSON.parse(new TextDecoder().decode(raw)); } catch { return new Response("bad json", { status: 400 }); }
+  const inv = ev.invoice;
+  if (ev.event !== "invoice.status_changed" || !inv || inv.status !== "paid") return new Response("ok");
+  if ((ev.is_sandbox || inv.is_sandbox) && env.APIPAY_MODE !== "sandbox") return new Response("ok");
+  if (Number(inv.amount) < PRICE_KZT) { console.log("apipay: сумма меньше цены", JSON.stringify(inv)); return new Response("ok"); }
+
+  const done = `payinv:${inv.id}`;
+  if (await env.STORE.get(done)) return new Response("ok");
+  const order =
+    (inv.static_qr_id && (await env.STORE.get(`payqr:${inv.static_qr_id}`, "json"))) ||
+    (inv.external_order_id && (await env.STORE.get(`payorder:${inv.external_order_id}`, "json")));
+  if (!order) { console.log("apipay: оплата без заказа", JSON.stringify(inv)); return new Response("ok"); }
+
+  try {
+    await env.STORE.put(done, "1", { expirationTtl: 60 * 60 * 24 * 365 });
+    await env.STORE.put(`paid:${order.chatId}`, JSON.stringify({ invoice: inv.id, at: new Date().toISOString() }));
+    await env.STORE.delete(`paylink:${order.chatId}`);
+    const ok = await giveLesson(env, order.chatId);
+    for (const a of await getAdmins(env)) {
+      await say(env, a, `💰 Оплата ${PRICE} через Kaspi (ApiPay)\n${order.who || order.chatId}\n` +
+        (ok ? "✅ Урок выдан автоматически" : "⚠️ Видео не загружено — урок НЕ выдан, пришли видео боту"));
+    }
+    return new Response("ok");
+  } catch (e) {
+    console.log("apipay webhook error", e?.message || e);
+    await env.STORE.delete(done);
+    return new Response("retry", { status: 500 });
+  }
+}
+
 // Сообщение про урок после выдачи гайда (не чаще раза в 3 дня одному человеку)
 const UPSELL_TEXT =
   `🎥 Хочешь разобраться глубже?\n\n` +
@@ -164,6 +265,7 @@ async function statsText(env) {
   lines.push("", `УРОК ${PRICE}`,
     await row(" Открыли", "start:urok"),
     await row(" «Хочу урок»", "up:urok"),
+    await row(" Ссылка Kaspi", "link:urok"),
     await row(" Заявки", "req:urok"),
     await row(" Выдано", "got:urok"));
   return `📊 <b>Статистика бота</b> — люди, без админов\n<pre>${lines.join("\n")}</pre>\n` +
@@ -223,15 +325,15 @@ async function upsell(env, chatId) {
   if (!admin) await env.STORE.put(mark, "1", { expirationTtl: 60 * 60 * 24 * 3 });
 }
 
-async function sendTopic(env, chatId, userId, key, via = "link") {
+async function sendTopic(env, chatId, userId, key, via = "link", from = null) {
   if (!TOPICS[key]) return say(env, chatId, "Привет! Выбери тему — пришлю материал 👇", { reply_markup: menu() });
-  if (key === "urok") return say(env, chatId, UROK_TEXT, { reply_markup: PHONE_KEYBOARD });
+  if (key === "urok") return offerLesson(env, chatId, { id: userId, ...from });
   if (await isSubscribed(env, userId)) return sendPdf(env, chatId, key, via);
   const ask = subscribeAsk(key, via);
   return say(env, chatId, ask.text, ask.extra);
 }
 
-async function giveLesson(env, buyerId) {
+async function giveLesson(env, buyerId, { count = true } = {}) {
   const video = await env.STORE.get("video");
   if (!video) return false;
   await api(env, "sendVideo", {
@@ -242,7 +344,7 @@ async function giveLesson(env, buyerId) {
     supports_streaming: true,
     reply_markup: backKb(),
   });
-  await track(env, "got:urok", buyerId);
+  if (count) await track(env, "got:urok", buyerId);
   return true;
 }
 
@@ -308,10 +410,10 @@ async function handleCallback(env, cb) {
   const chatId = cb.message.chat.id;
 
   if (kind === "menu") return sendTopic(env, chatId, cb.from.id, null);
-  if (kind === "t") return sendTopic(env, chatId, cb.from.id, value, "menu");
+  if (kind === "t") return sendTopic(env, chatId, cb.from.id, value, "menu", cb.from);
   if (kind === "up") {
     await track(env, "up:urok", cb.from.id);
-    return sendTopic(env, chatId, cb.from.id, "urok");
+    return sendTopic(env, chatId, cb.from.id, "urok", "link", cb.from);
   }
   if (kind === "chk") {
     const via = src === "m" ? "menu" : "link";
@@ -347,6 +449,7 @@ export default {
       return new Response(JSON.stringify(r), { headers: { "content-type": "application/json" } });
     }
     if (request.method !== "POST") return new Response("ok");
+    if (url.pathname === "/apipay") return handleApipay(request, env);
     if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== (await webhookSecret(env))) {
       return new Response("forbidden", { status: 403 });
     }
@@ -393,7 +496,7 @@ export default {
     if (msg.text?.startsWith("/start")) {
       const key = msg.text.split(" ")[1];
       if (TOPICS[key]) await track(env, `start:${key}`, msg.from.id);
-      await sendTopic(env, msg.chat.id, msg.from.id, key);
+      await sendTopic(env, msg.chat.id, msg.from.id, key, "link", msg.from);
       return new Response("ok");
     }
 
