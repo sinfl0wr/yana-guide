@@ -227,6 +227,7 @@ const ADMIN_COMMANDS = [
   { command: "stats", description: "📊 Статистика" },
   { command: "invite", description: "👤 Добавить админа" },
   { command: "admin", description: "⚙️ Статус бота" },
+  { command: "testpay", description: "🧪 Тестовая оплата (песочница)" },
   { command: "start", description: "📚 Все материалы" },
 ];
 const setAdminCommands = (env, chatId) =>
@@ -358,6 +359,20 @@ async function handleAdminMessage(env, msg) {
     return say(env, chatId, `Открой @YanaChigarkovaBot и отправь:\n/admin ${code}`);
   }
   if (msg.text === "/stats") return say(env, chatId, await statsText(env), { parse_mode: "HTML" });
+  // Песочница ApiPay: имитировать оплату своей ссылки (только при APIPAY_MODE = "sandbox")
+  if (msg.text === "/testpay") {
+    if (env.APIPAY_MODE !== "sandbox") return say(env, chatId, "Тестовая оплата работает только в песочнице (APIPAY_MODE = sandbox).");
+    if (!env.APIPAY_API_KEY) return say(env, chatId, "Не задан APIPAY_API_KEY.");
+    await env.STORE.delete(`paid:${chatId}`);
+    const url = await paymentLink(env, chatId, msg.from);
+    const link = await env.STORE.get(`paylink:${chatId}`, "json");
+    if (!url || !link?.qr) return say(env, chatId, "❌ ApiPay не выдал ссылку — смотри логи воркера.");
+    await say(env, chatId, `🧪 Ссылка создана: ${url}\nИмитирую оплату…`);
+    const r = await apipay(env, `/static-qr/${link.qr}/simulate`, { event: "paid" });
+    return say(env, chatId, r.status < 300
+      ? "✅ ApiPay принял тестовую оплату. Через пару секунд должен прийти урок и уведомление админам."
+      : `❌ ApiPay ответил ${r.status}: ${JSON.stringify(r.data).slice(0, 300)}`);
+  }
 
   const video = msg.video || (msg.document?.mime_type?.startsWith("video/") ? msg.document : null);
   if (video) {
