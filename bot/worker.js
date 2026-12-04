@@ -367,7 +367,9 @@ async function handleAdminMessage(env, msg) {
     const url = await paymentLink(env, chatId, msg.from);
     const link = await env.STORE.get(`paylink:${chatId}`, "json");
     if (!url || !link?.qr) return say(env, chatId, "❌ ApiPay не выдал ссылку — смотри логи воркера.");
-    await say(env, chatId, `🧪 Ссылка создана: ${url}\nИмитирую оплату…`);
+    await say(env, chatId, "🧪 Ссылка создана, имитирую оплату…", {
+      reply_markup: { inline_keyboard: [[{ text: `💳 Оплатить ${PRICE} в Kaspi`, url }]] },
+    });
     const r = await apipay(env, `/static-qr/${link.qr}/simulate`, { event: "paid" });
     return say(env, chatId, r.status < 300
       ? "✅ ApiPay принял тестовую оплату. Через пару секунд должен прийти урок и уведомление админам."
