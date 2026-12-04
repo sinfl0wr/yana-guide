@@ -280,6 +280,41 @@ async function track(env, name, userId) {
   await env.STORE.put(seen, "1", { expirationTtl: 60 * 60 * 24 * 365 });
   await bump(env, `u:${name}`);
 }
+// Воронка оплаты урока по данным ApiPay: только ссылки бота (external_order_id = tg…), без админов
+async function apipayFunnel(env) {
+  if (!env.APIPAY_API_KEY) return null;
+  const admins = new Set(await getAdmins(env));
+  const ours = new Map(); // static_qr_id -> {scanned}
+  for (let page = 1; page <= 5; page++) {
+    const { status, data } = await apipay(env, `/static-qr?per_page=100&page=${page}`);
+    if (status !== 200) { console.log("apipay stats static-qr", status, JSON.stringify(data)); return null; }
+    for (const q of data.data || []) {
+      if (!String(q.external_order_id || "").startsWith("tg")) continue;
+      const chat = String(q.external_order_id).slice(2).split("-")[0];
+      if (admins.has(chat)) continue;
+      ours.set(q.id, { opened: q.scan_count > 0 });
+    }
+    if (page >= (data.last_page || 1)) break;
+  }
+  const dayOf = (iso) => new Date(new Date(iso).getTime() + 5 * 3600e3).toISOString().slice(0, 10);
+  const sets = { tap: [new Set(), new Set(), new Set()], kaspi: [new Set(), new Set(), new Set()], paid: [new Set(), new Set(), new Set()] };
+  const add = (k, d, id) => { if (d === day()) sets[k][0].add(id); if (d === day(1)) sets[k][1].add(id); sets[k][2].add(id); };
+  for (let page = 1; page <= 10; page++) {
+    const { status, data } = await apipay(env, `/invoices?origin=apipay&per_page=100&page=${page}`);
+    if (status !== 200) { console.log("apipay stats invoices", status, JSON.stringify(data)); return null; }
+    for (const inv of data.data || []) {
+      if (!ours.has(inv.static_qr_id)) continue;
+      const id = inv.static_qr_id;
+      add("tap", dayOf(inv.created_at), id);
+      if (inv.qr_scanned_at) add("kaspi", dayOf(inv.qr_scanned_at), id);
+      if (["paid", "partially_refunded"].includes(inv.status)) add("paid", dayOf(inv.paid_at || inv.updated_at || inv.created_at), id);
+    }
+    if (page >= (data.last_page || 1)) break;
+  }
+  const opened = [...ours.values()].filter((v) => v.opened).length;
+  return { opened, tap: sets.tap.map((x) => x.size), kaspi: sets.kaspi.map((x) => x.size), paid: sets.paid.map((x) => x.size) };
+}
+
 async function statsText(env) {
   const num = async (k) => Number((await env.STORE.get(`stat:${k}`)) || 0);
   const pad = (v, n) => String(v).padStart(n);
@@ -296,12 +331,26 @@ async function statsText(env) {
   lines.push("", `УРОК ${PRICE}`,
     await row(" Открыли", "start:urok"),
     await row(" «Хочу урок»", "up:urok"),
-    await row(" Ссылка Kaspi", "link:urok"),
-    await row(" Заявки", "req:urok"),
+    await row(" Ссылка Kaspi", "link:urok"));
+  let funnel = null;
+  try { funnel = await apipayFunnel(env); } catch (e) { console.log("apipay stats error", e?.message || e); }
+  const vals = (label, [a, b, c]) => label.padEnd(13) + pad(a, 4) + pad(b, 5) + pad(c, 6);
+  if (funnel) {
+    lines.push(
+      vals(" Открыли опл.", ["–", "–", funnel.opened]),
+      vals(" «Оплатить»", funnel.tap),
+      vals(" Экран Kaspi", funnel.kaspi),
+      vals(" Оплатили", funnel.paid));
+  } else if (env.APIPAY_API_KEY) {
+    lines.push(" ApiPay: нет данных");
+  }
+  lines.push(
+    await row(" Заявки руч.", "req:urok"),
     await row(" Выдано", "got:urok"));
   return `📊 <b>Статистика бота</b> — люди, без админов\n<pre>${lines.join("\n")}</pre>\n` +
     `Сутки — с 00:00 по Астане. Каждый человек считается один раз.\n` +
-    `Открыли — Start по ссылке темы. Получили PDF — любым путём; через меню — кнопкой в боте, а не по ссылке. «Хочу урок» — нажали кнопку после гайда.`;
+    `Открыли — Start по ссылке темы. Получили PDF — любым путём; через меню — кнопкой в боте, а не по ссылке. «Хочу урок» — нажали кнопку после гайда.\n` +
+    `Урок, по данным ApiPay: «Открыли опл.» — открыли страницу оплаты (только всего); «Оплатить» — нажали кнопку оплаты; «Экран Kaspi» — дошли до оплаты в Kaspi; «Оплатили» — деньги пришли. «Заявки руч.» — старый путь через номер телефона.`;
 }
 
 // ---------- подписка ----------
