@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Здоровые партнёрские отношения — Яна Чигарькова</title>
+<!--
+  Исходник гайда «Здоровые партнёрские отношения».
+  Две версии из одного файла:
+    A (основной бот)       → materials/otnosheniya.pdf    — блоки .b не печатаются
+    B (@YanaOtnosheniyaBot)→ materials/otnosheniya-b.pdf  — блоки .a не печатаются
+  Сборка: python3 materials-src/build.py
+-->
+<style>
+@font-face{font-family:Inter;font-weight:400;src:url(fonts/inter-cyrillic-400-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Inter;font-weight:400;src:url(fonts/inter-latin-400-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F,U+2190-21FF,U+2212,U+2713}
+@font-face{font-family:Inter;font-weight:500;src:url(fonts/inter-cyrillic-500-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Inter;font-weight:500;src:url(fonts/inter-latin-500-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F,U+2190-21FF,U+2212,U+2713}
+@font-face{font-family:Inter;font-weight:600;src:url(fonts/inter-cyrillic-600-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Inter;font-weight:600;src:url(fonts/inter-latin-600-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F,U+2190-21FF,U+2212,U+2713}
+@font-face{font-family:Lora;font-weight:400;src:url(fonts/lora-cyrillic-400-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Lora;font-weight:400;src:url(fonts/lora-latin-400-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F,U+2190-21FF,U+2212}
+@font-face{font-family:Lora;font-weight:500;src:url(fonts/lora-cyrillic-500-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Lora;font-weight:500;src:url(fonts/lora-latin-500-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F,U+2190-21FF,U+2212}
+@font-face{font-family:Lora;font-weight:600;src:url(fonts/lora-cyrillic-600-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Lora;font-weight:600;src:url(fonts/lora-latin-600-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F,U+2190-21FF,U+2212}
+@font-face{font-family:Lora;font-style:italic;font-weight:400;src:url(fonts/lora-cyrillic-400-italic.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Lora;font-style:italic;font-weight:400;src:url(fonts/lora-latin-400-italic.woff2);unicode-range:U+0000-00FF,U+2000-206F,U+2190-21FF,U+2212}
+
+@page{size:A4;margin:14mm 18mm}
+:root{--ink:#2b2522;--muted:#7d726a;--acc:#b5793f;--rule:#e6d8c6;--cream:#f6efe6;--card:#eadfd3;--green:#6f8a6b;--greenbg:#eef1ea;--sage:#8fa096;--dark:#2e2421}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;color:var(--ink);font:400 10.3pt/1.62 Inter,sans-serif}
+body.va .b, body.vb .a{display:none!important}
+.page{break-before:page}
+.last{font-size:9.8pt}.last p{margin-bottom:5pt}.last h2{margin:10pt 0 5pt}.last .quote{padding:9pt 14pt;margin-bottom:10pt}.last .cmp{margin:9pt 0}.last .lesson{padding:7pt 12pt;margin-bottom:5pt}.last .dark{padding:12pt 16pt;margin-top:9pt}.last .dark h3{font-size:13pt}
+h1,h2,h3,.serif{font-family:Lora,serif;font-weight:500;color:var(--ink)}
+p{margin:0 0 7pt}
+.eyebrow{font:600 7.4pt/1 Inter;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin:0 0 9pt}
+h1{font-size:30pt;line-height:1.12;margin:0 0 6pt;letter-spacing:-.005em}
+.sub{color:var(--muted);margin:0 0 16pt;padding-bottom:16pt;border-bottom:.75pt solid var(--rule)}
+.quote{background:var(--cream);border-left:2.25pt solid var(--acc);padding:12pt 16pt;font:italic 400 11.4pt/1.7 Lora,serif;margin:0 0 16pt}
+h2{font-size:15pt;margin:18pt 0 7pt;display:flex;align-items:baseline;gap:8pt}
+h2 small{font:600 7.4pt Inter;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:9pt;margin:10pt 0}
+.card{border:.75pt solid var(--card);border-radius:9pt;padding:11pt 13pt;break-inside:avoid}
+.card h3{font-size:11.4pt;font-weight:600;margin:0 0 5pt}
+.card ul{margin:0;padding-left:13pt;font-size:9.3pt}
+.card li{margin-bottom:2pt}
+.flow{display:grid;grid-template-columns:1fr 14pt 1fr 14pt 1fr;align-items:center;margin:0 0 8pt}
+.flow div{background:var(--cream);border-radius:8pt;padding:9pt 6pt;text-align:center;font-size:8.6pt;color:var(--muted);line-height:1.35}
+.flow b{display:block;font:600 10.6pt Lora,serif;color:var(--ink);margin-bottom:2pt}
+.flow i{font-style:normal;color:var(--acc);text-align:center}
+.box{background:var(--cream);border-radius:9pt;padding:11pt 14pt;margin:0 0 8pt;break-inside:avoid}
+.box p:last-child{margin:0}
+.signs{display:grid;grid-template-columns:1fr 1fr;column-gap:18pt}
+.sign{display:grid;grid-template-columns:16pt 1fr;padding:7pt 0;border-bottom:.75pt dashed #efdcc4;font-size:9.3pt;break-inside:avoid}
+.sign::before{content:"✓";width:12pt;height:12pt;border-radius:50%;background:var(--greenbg);color:var(--green);font-size:7pt;display:flex;align-items:center;justify-content:center;margin-top:2pt}
+.sign b{display:block;font:600 10.3pt Lora,serif}
+.cause{display:grid;grid-template-columns:34pt 1fr;border:.75pt solid var(--card);border-radius:9pt;padding:11pt 13pt 11pt 10pt;margin:0 0 8pt;break-inside:avoid;font-size:9.6pt}
+.cause>span{font:500 20pt/1 Lora,serif;color:var(--acc);text-align:center}
+.cause.m>span{color:var(--sage)}
+.cause h3{font-size:11.4pt;font-weight:600;margin:0 0 5pt}
+.todo{background:var(--greenbg);border-radius:6pt;padding:7pt 10pt;margin-top:6pt;font-size:8.9pt}
+.todo .eyebrow{color:var(--green);margin-bottom:3pt}
+.scene{border-left:2pt solid var(--acc);padding:2pt 0 2pt 9pt;margin-top:6pt;font:italic 400 9.8pt/1.55 Lora,serif;color:#5a4a40}
+.scene em{display:block;font:600 6.8pt Inter;font-style:normal;letter-spacing:.16em;text-transform:uppercase;color:var(--acc);margin-bottom:2pt}
+.side{font:600 7.4pt Inter;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin:0 0 8pt}
+.side.m{color:var(--sage);margin-top:12pt}
+.side,h2{break-after:avoid}
+.test{border:.75pt solid var(--acc);border-radius:9pt;padding:12pt 16pt}
+.test ol{margin:6pt 0 10pt;padding-left:18pt;font-size:9.4pt}
+.test li{margin-bottom:3pt}
+.test li::marker{color:var(--acc);font-weight:600}
+.res{display:grid;grid-template-columns:repeat(3,1fr);gap:7pt}
+.res div{border-radius:7pt;padding:9pt 10pt;font-size:8.7pt;line-height:1.45;background:#f6ece6}
+.res div:first-child{background:var(--greenbg)}
+.res div:nth-child(2){background:var(--cream)}
+.res b{display:block;font:600 11pt Lora,serif;margin-bottom:3pt}
+.dark{background:var(--dark);color:#d9cfc6;border-radius:9pt;padding:14pt 17pt;margin-top:12pt;break-inside:avoid}
+.dark h3{color:#fff;font-size:14pt;margin:0 0 6pt}
+.dark p{font-size:9.6pt;margin:0 0 6pt}
+.dark p.w{color:#fff}
+.cost{display:grid;grid-template-columns:auto 1fr;gap:5pt 9pt;margin:8pt 0 0;font-size:9.6pt;align-items:start}
+.cost span{font:600 9pt Lora,serif;color:var(--acc)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:9pt;margin:12pt 0}
+.cmp .card:last-child{background:var(--cream)}
+.cmp .card .eyebrow{font-size:6.8pt;margin-bottom:5pt}
+.cmp ul{list-style:none;padding:0}
+.cmp li::before{content:"— ";color:var(--acc)}
+.cmp .card:last-child li::before{content:"✓ ";color:var(--acc)}
+.lesson{display:grid;grid-template-columns:34pt 1fr;border:.75pt solid var(--card);border-radius:9pt;padding:9pt 12pt;margin:0 0 6pt;font-size:9.3pt;break-inside:avoid}
+.lesson>span{font:400 19pt/1 Lora,serif;color:var(--acc)}
+.lesson b{display:block;font:600 10.6pt Lora,serif;margin-bottom:2pt}
+.btn{display:inline-block;background:#c4935f;color:#fff;font:600 10.3pt Inter;text-decoration:none;border-radius:6pt;padding:9pt 17pt;margin:6pt 0 7pt}
+.fine{font-size:7.8pt;color:#a89a8e}
+</style>
+</head>
+<body class="va">
+
+<div class="eyebrow">Гайд по отношениям</div>
+<h1>Здоровые партнёрские<br>отношения</h1>
+<p class="sub">Баланс, в котором каждый отдаёт и каждый получает</p>
+
+<div class="quote">Партнёрство — это союз двух взрослых людей. Каждый вкладывается в отношения и каждый получает из них то, что ему нужно. Пока этот обмен в балансе, пара живая и устойчивая.</div>
+
+<div class="box b">
+  <div class="eyebrow">Этот гайд — для вас, если</div>
+  <p>вы чаще отдаёте, чем получаете. Мириться приходится первой, объяснять, что вам нужно, — тоже вам, а вас всё равно не слышат. Обиды копятся, разговоры превращаются в претензии, и рядом с близким человеком становится одиноко.</p>
+  <p>Это не «характер» и не «просто не повезло с мужчиной». Это нарушенный баланс обмена. И пока не понять, откуда он взялся, сценарий повторяется — в этих отношениях или в следующих.</p>
+</div>
+
+<h2><small>Часть 1</small>Зачем нужна пара</h2>
+<p>Существует один очень важный аспект партнёрских отношений: они служат поддержанию жизни. Партнёрские отношения — это мероприятие, направленное на борьбу со смертью. Как только появляются дети, цель и смысл отношений достигнуты. Наличие детей или желание их иметь — это осознание того, что жизнь движется к концу. Такое видение конца очень важно. Тогда можно медленно начать прощаться.</p>
+
+<h2><small>Часть 2</small>Баланс: кто что вкладывает</h2>
+<p>Здоровые отношения держатся на взаимном обмене. Ни один из партнёров не может бесконечно отдавать, ничего не получая взамен: рано или поздно наступает истощение, а за ним обиды и претензии.</p>
+
+<div class="cols">
+  <div class="card">
+    <div class="eyebrow">Вклад женщины</div>
+    <h3>Любовь, красота, гармония</h3>
+    <ul>
+      <li>Создаёт вокруг себя пространство любви, красоты и гармонии</li>
+      <li>Становится его источником для мужа и детей</li>
+      <li>Уважает мужа и доверяет ему</li>
+      <li>Замечает хорошее и благодарит</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="eyebrow">Вклад мужчины</div>
+    <h3>Защита, забота, безопасность</h3>
+    <ul>
+      <li>Даёт женщине защиту и заботу</li>
+      <li>Создаёт ощущение безопасности и спокойствия</li>
+      <li>Берёт на себя ответственность за семью</li>
+      <li>Слышит и поддерживает партнёршу</li>
+    </ul>
+  </div>
+</div>
+
+<p>Многие мужчины ждут от жён любви и гармонии и выражают претензии, если получают их недостаточно. Но женщина может отдавать любовь, только если сама получила в достаточной мере то, что ей необходимо: защиту и заботу, безопасность, спокойствие и удовлетворённость. Это в первую очередь зависит от мужа и является его прямой обязанностью.</p>
+
+<div class="page a"></div>
+<div class="flow">
+  <div><b>Защита и забота</b>от мужчины</div><i>→</i>
+  <div><b>Спокойствие</b>и счастье женщины</div><i>→</i>
+  <div><b>Любовь и гармония</b>для мужа, детей, родных</div>
+</div>
+<div class="box">
+  <div class="eyebrow">Принцип партнёрства</div>
+  <p>Каждый отвечает за свою часть обмена и за своё собственное счастье. Партнёр не обязан «сделать тебя счастливым» — отношения становятся частью счастья, которое каждый строит сам.</p>
+</div>
+
+<h2><small>Часть 3</small>Признаки здоровых отношений</h2>
+<div class="signs">
+  <div class="sign"><div><b>Взаимное уважение</b>Партнёры не унижают и не обесценивают друг друга, даже в ссоре.</div></div>
+  <div class="sign"><div><b>Доверие</b>Нет постоянного контроля, проверок и подозрений.</div></div>
+  <div class="sign"><div><b>Баланс «давать — получать»</b>Никто не чувствует, что тянет всё на себе.</div></div>
+  <div class="sign"><div><b>Открытый разговор</b>О чувствах и потребностях говорят прямо, без претензий и намёков.</div></div>
+  <div class="sign"><div><b>Благодарность</b>Замечают и ценят то, что делает другой, даже мелочи.</div></div>
+  <div class="sign"><div><b>Безопасность</b>Рядом с партнёром спокойно, можно быть собой.</div></div>
+  <div class="sign"><div><b>Личное пространство</b>У каждого есть свои друзья, увлечения, развитие.</div></div>
+  <div class="sign"><div><b>Конфликты решаются</b>Ссоры ведут к договорённости, а не копят обиды.</div></div>
+  <div class="sign"><div><b>Ответственность за себя</b>Каждый сам заботится о своём счастье и не перекладывает его на другого.</div></div>
+  <div class="sign"><div><b>Общее направление</b>Есть совместные цели и планы на будущее.</div></div>
+</div>
+
+<h2><small>Часть 4</small>Что нарушает баланс</h2>
+<p>Проблемы в паре почти всегда создают оба. Ниже — 6 основных причин, зависящих от женщины, и 4 причины со стороны мужчины.</p>
+<p class="b">Читайте внимательно и отмечайте, где узнаёте себя. Именно эти пункты потом проявятся в тесте.</p>
+
+<div class="page a"></div>
+<div class="side">Со стороны женщины</div>
+
+<div class="cause"><span>1</span><div>
+  <h3>Неверный выбор спутника жизни</h3>
+  <p>Изначально неверный выбор спутника жизни очень часто происходит под влиянием эмоций, страхов, привязанности. Многих проблем в семейной жизни можно было бы избежать, если бы к выбору мужа или жены подходили более осознанно.</p>
+  <div class="scene b"><em>Как это выглядит</em>Вы были вместе, потому что «так получилось», «он хороший», «страшно остаться одной». А через несколько лет понимаете, что рядом почти чужой человек.</div>
+  <div class="todo"><div class="eyebrow">Что делать</div>Не пожалейте времени и денег: придите на консультацию психолога и попробуйте осознать глубинные причины своего выбора. Вполне вероятно, вы обнаружите то, что убережёт вас от дальнейших проблем и разочарований.</div>
+</div></div>
+
+<div class="cause"><span>2</span><div>
+  <h3>Неуверенность в своей безусловной ценности</h3>
+  <p>Женщина не уверена в своей безусловной ценности для мужа и поэтому старается быть для него полезной и «правильной». Это формируется, если девочка в детстве не получила достаточно безусловной любви от родителей, особенно от папы.</p>
+  <p>Став взрослой, она хочет получить это от мужа: старается соответствовать его ожиданиям, зачастую отказываясь от своих желаний. Так как для неё любовь — это забота и защита, именно это она и пытается дать мужу. Она изо всех сил старается служить, выполняя свои женские обязанности.</p>
+  <p>Рано или поздно она начинает чувствовать истощение и неудовлетворённость тем, что баланс нарушен: она не получает того, что ей на самом деле нужно. Накапливаются обиды на мужа, которые прорываются претензиями.</p>
+  <div class="scene b"><em>Как это выглядит</em>Вы стараетесь быть идеальной: ужин, порядок, понимание, поддержка. В ответ — «ну а что тут такого». И вы стараетесь ещё сильнее, пока не заканчиваются силы.</div>
+</div></div>
+
+<div class="cause"><span>3</span><div>
+  <h3>Недостаточное уважение к мужу</h3>
+  <p>Причины этого чаще всего кроются в родительской семье женщины, в неправильной модели отношений между её родителями: папа недостаточно любил маму и заботился о ней, а мама позволяла себе критиковать отца.</p>
+  <p>У девочки формируется бессознательное недоверие к мужчинам и их способности позаботиться о женщине. Эта позиция поневоле проявляется в её словах, интонации и действиях и подтачивает отношения изнутри. Женщина больше полагается на себя, внутренне испытывая недоверие к мужу.</p>
+  <div class="scene b"><em>Как это выглядит</em>«Проще сделать самой, чем объяснять». Вы сами решаете, сами проверяете, сами переделываете — и чувствуете себя одинокой рядом с мужем.</div>
+</div></div>
+
+<div class="cause"><span>4</span><div>
+  <h3>Неумение говорить о своих чувствах</h3>
+  <p>Женщина не умеет говорить о своих истинных эмоциях, желаниях и потребностях или делает это в форме претензий. Но пока эти желания не озвучены, муж совершенно искренне может о них и не догадываться! А разговор в форме претензий ещё меньше способствует получению желаемого.</p>
+  <div class="scene b"><em>Как это выглядит</em>Вы молчите и копите, а потом срываетесь из-за мелочи. Он не понимает, что случилось. Вы не понимаете, почему он не понимает.</div>
+</div></div>
+
+<div class="page a"></div>
+<div class="cause"><span>5</span><div>
+  <h3>Неумение замечать хорошее и благодарить</h3>
+  <p>Женщина не умеет замечать то хорошее, что делает для неё муж (пусть даже что-то совсем небольшое!), и благодарить за это.</p>
+  <div class="scene b"><em>Как это выглядит</em>Он забрал детей, привёз продукты, починил кран — а в голове только то, чего он не сделал.</div>
+</div></div>
+
+<div class="cause"><span>6</span><div>
+  <h3>Ожидание, что счастливой сделает муж</h3>
+  <p>Женщина уверена, что именно муж должен сделать её счастливой, не понимая, что это в первую очередь её ответственность. Она должна сама позаботиться о том, чтобы быть счастливой.</p>
+  <p>В этом ощущении счастья отношения с мужем — лишь часть общей картины, которая складывается и из других «пазлов»: отношений с друзьями и родными, увлечений, заботы о себе, саморазвития.</p>
+  <div class="scene b"><em>Как это выглядит</em>Вы ждёте, что он сделает вас счастливой, — и злитесь, что не делает. А своя жизнь давно сжалась до его настроения.</div>
+</div></div>
+
+<div class="side m">Со стороны мужчины</div>
+<div class="cause m"><span>1</span><div><h3>Не даёт защиты и заботы</h3><p>Мужчина ждёт от женщины любви и тепла, но не обеспечивает ей безопасность и спокойствие. Без этой основы женщине просто не из чего отдавать.</p></div></div>
+<div class="cause m"><span>2</span><div><h3>Предъявляет претензии вместо разговора</h3><p>Требует и критикует, вместо того чтобы спокойно сказать, чего ему не хватает, и спросить, что нужно ей.</p></div></div>
+<div class="cause m"><span>3</span><div><h3>Не замечает вклад партнёрши</h3><p>Воспринимает заботу, уют и поддержку как должное и не благодарит за них.</p></div></div>
+<div class="cause m"><span>4</span><div><h3>Перекладывает ответственность</h3><p>Ждёт, что жена «сделает его счастливым», и не занимается своим состоянием, здоровьем и развитием.</p></div></div>
+
+<div class="b">
+  <h2>Что будет, если ничего не менять</h2>
+  <p>Перекос сам не выравнивается. Обычно он развивается по одной и той же схеме:</p>
+  <div class="cost">
+    <span>01</span><div>Обиды копятся молча — «не хочу ссориться из-за ерунды».</div>
+    <span>02</span><div>Молчание прорывается претензиями. Он защищается, вы чувствуете, что вас не слышат.</div>
+    <span>03</span><div>Наступает холод: меньше разговоров, меньше близости, вы живёте как соседи.</div>
+    <span>04</span><div>Дальше — годы терпения или расставание. И в новых отношениях всё повторяется, потому что сценарий остался прежним.</div>
+  </div>
+  <div class="box" style="margin-top:9pt"><p>А дети смотрят на это и запоминают как норму. Именно так модель родительской семьи переходит в следующее поколение — та самая, о которой шла речь в причинах 2 и 3.</p></div>
+</div>
+
+<div class="page"></div>
+<h2 style="margin-top:0"><small>Часть 5</small>Насколько здоровы ваши отношения?</h2>
+<div class="test">
+  <p>Прочитайте утверждения и честно отметьте те, с которыми вы согласны. Отвечайте о том, как есть сейчас, а не как хотелось бы.</p>
+  <ol>
+    <li>Рядом с партнёром я чувствую себя спокойно и в безопасности.</li>
+    <li>Я могу прямо сказать о своих чувствах и желаниях — и меня слышат.</li>
+    <li>Мы уважаем друг друга, даже когда ссоримся.</li>
+    <li>Я не чувствую, что отдаю больше, чем получаю.</li>
+    <li>Я замечаю, что партнёр делает для меня, и благодарю его. Он делает так же.</li>
+    <li>Я доверяю партнёру, и мне не нужно его контролировать.</li>
+    <li>Наши ссоры заканчиваются договорённостью, а не обидой.</li>
+    <li>У меня есть своя жизнь вне отношений: друзья, увлечения, развитие.</li>
+    <li>Я сама/сам отвечаю за своё счастье и не жду, что партнёр «сделает меня счастливым».</li>
+    <li>У нас есть общие цели и планы на будущее.</li>
+  </ol>
+  <div class="res">
+    <div><b>8–10 «да»</b>Отношения здоровые. Баланс есть — берегите его.</div>
+    <div><b>5–7 «да»</b><span class="a">Есть перекосы. Посмотрите, какие пункты провисают, и обсудите их с партнёром.</span><span class="b">Есть перекосы. Сами они не уйдут: через год-два то, что провисает сейчас, станет нормой ваших отношений.</span></div>
+    <div><b>0–4 «да»</b><span class="a">Баланс нарушен. Стоит разобраться в причинах, лучше вместе с психологом.</span><span class="b">Баланс нарушен. Это не «сложный период», а сценарий. Он будет повторяться, пока вы не поймёте, откуда он взялся.</span></div>
+  </div>
+</div>
+
+<div class="dark">
+  <h3>Здоровые отношения — это работа двоих</h3>
+  <p>Каждый партнёр способен жить в счастливых отношениях, если правильно понимает свою роль, развивает свои качества, учится любить себя и уважать другого,</p>
+  <p class="w">и вовремя чистит свою душу от негативных эмоций и переживаний — самостоятельно или с помощью психолога, не позволяя этой душевной грязи накапливаться и отравлять отношения.</p>
+</div>
+
+<div class="page"></div>
+<div class="last">
+<div class="eyebrow">Дальше · видеоурок</div>
+<h1 style="font-size:20pt;margin-bottom:9pt">Вы посчитали свои «да».<br>Теперь важно выровнять баланс.</h1>
+<div class="quote" style="font-size:10.6pt">Тест показывает, где провисает обмен. Но знать, что баланс нарушен, и уметь его восстановить — это разные вещи.</div>
+<p>Возможно, вы узнали себя в одной из причин: неуверенность в своей ценности, претензии вместо разговора, ожидание, что партнёр «сделает счастливым». <b>Это и есть место, где отношения теряют баланс.</b></p>
+<p style="color:var(--muted)">Обычно после такого теста человек делает вывод «да, у нас есть перекосы» — и продолжает жить по старому сценарию. Увидеть перекос легко, а выровнять его, не понимая причин, почти невозможно.</p>
+
+<div class="cmp">
+  <div class="card"><div class="eyebrow">Что вы сделали</div><h3>Гайд</h3><ul>
+    <li>Узнали, на чём держится пара</li><li>Посчитали, где провисает баланс</li><li>Увидели свои причины</li></ul></div>
+  <div class="card"><div class="eyebrow">Что дальше</div><h3>Видеоурок</h3><ul>
+    <li>Откуда берутся ваши сценарии в паре</li><li>Что делать со своей частью обмена</li><li>Как говорить о потребностях без претензий</li></ul></div>
+</div>
+
+<h2><small>В уроке</small>Тема отношений — полностью</h2>
+<div class="lesson"><span>01</span><div><b>Откуда берётся перекос</b>Почему мы повторяем модель родительской семьи, даже когда обещаем себе этого не делать.</div></div>
+<div class="lesson"><span>02</span><div><b>Разбор каждой причины</b>Со стороны женщины и со стороны мужчины — что делать с каждой из них.</div></div>
+<div class="lesson"><span>03</span><div><b>Конкретные шаги</b>С чего начать, чтобы обмен «давать — получать» снова стал равным.</div></div>
+
+<div class="dark">
+  <h3>Вы уже честно посмотрели на свои отношения.<br>Не останавливайтесь на половине.</h3>
+  <p>Смотрите урок, пока результат теста перед глазами: сейчас вы точно знаете, какие пункты провисают.</p>
+  <a class="btn a" href="#">Получить видеоурок →</a>
+  <a class="btn b" href="https://t.me/__BOT_B__?start=urok">Получить видеоурок · 2 000 ₸ →</a>
+  <p class="fine a">Вернитесь в бот и нажмите «Видеоурок» — доступ откроется сразу после оплаты.</p>
+  <p class="fine b">24 минуты. Нажмите кнопку — откроется бот со ссылкой на оплату в Kaspi. Урок придёт в чат сразу после оплаты.</p>
+</div>
+</div>
+
+</body>
+</html>
