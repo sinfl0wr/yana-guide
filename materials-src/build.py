@@ -11,7 +11,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent
-BOT_B = "__BOT_B__"  # юзернейм бота «Отношения» без @
+BOT_B = "YanaOtnosheniyaBot"  # юзернейм бота «Отношения» без @
 
 JOBS = {
     "a": ("otnosheniya.html", "va", "../materials/otnosheniya.pdf"),
