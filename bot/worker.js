@@ -59,9 +59,57 @@ const TOPICS = {
 };
 const FREE = ["dengi", "otnosheniya", "deti", "prednaznachenie"];
 
+// ---------- бот B «Отношения» (сплит-тест) ----------
+// Второй бот в этом же воркере: вебхук /rel, секрет BOT_TOKEN_REL, после деплоя открыть /setup/rel.
+// Без подписки на канал: /start → гайд (своя версия PDF) → сообщение про урок → оплата.
+// Админы, видеть заявки и ApiPay — общие; остальные ключи KV у бота B с префиксом «rel:».
+// Видео урока бот B хранит своё (file_id привязан к боту): админ присылает видео боту B.
+const REL = "rel";
+const REL_FILE = "otnosheniya-b.pdf";
+const isRel = (env) => env.BOT === REL;
+const SHARED_KEYS = /^(admins$|admin_chat$|invite:|apipay:|payinv:|payqr:|payorder:|channel_id$)/;
+function botEnv(env, bot) {
+  if (bot !== REL) return env;
+  const kv = env.STORE;
+  const k = (key) => (SHARED_KEYS.test(key) ? key : `${REL}:${key}`);
+  return {
+    ...env, BOT: REL, BASE: env, BOT_TOKEN: env.BOT_TOKEN_REL,
+    STORE: { get: (key, t) => kv.get(k(key), t), put: (key, v, o) => kv.put(k(key), v, o), delete: (key) => kv.delete(k(key)) },
+  };
+}
+
 const BACK = [{ text: "⬅️ Все темы", callback_data: "menu" }];
 const BACK_TEXT = "⬅️ Назад к темам";
-const backKb = () => ({ inline_keyboard: [BACK] });
+const backRows = (env) => (isRel(env) ? [] : [BACK]);
+const backKb = (env) => (isRel(env) ? undefined : { inline_keyboard: [BACK] });
+const relHome = () => ({ inline_keyboard: [
+  [{ text: "📄 Забрать гайд", callback_data: "t:otnosheniya" }],
+  [{ text: `🎥 Видеоурок — ${PRICE}`, callback_data: "t:urok" }],
+] });
+// Оформление бота B: имя, описания и аватарка — копия аватарки основного бота
+async function relProfile(env) {
+  const out = {};
+  out.name = (await api(env, "setMyName", { name: "Яна Чигарькова | отношения" })).ok;
+  out.about = (await api(env, "setMyShortDescription", {
+    short_description: "Гайд «Здоровые партнёрские отношения» и видеоурок от психолога Яны Чигарьковой" })).ok;
+  out.description = (await api(env, "setMyDescription", {
+    description: "Психолог, кандидат психологических наук. Нажми «Старт» — пришлю гайд «Здоровые партнёрские отношения»." })).ok;
+  const A = env.BASE;
+  const me = await api(A, "getMe", {});
+  const ph = await api(A, "getUserProfilePhotos", { user_id: me.result?.id, limit: 1 });
+  const sizes = ph.result?.photos?.[0];
+  if (!sizes) return { ...out, photo: "у основного бота нет аватарки" };
+  const f = await api(A, "getFile", { file_id: sizes[sizes.length - 1].file_id });
+  const img = await fetch(`https://api.telegram.org/file/bot${A.BOT_TOKEN}/${f.result?.file_path}`);
+  const form = new FormData();
+  form.append("photo", JSON.stringify({ type: "static", photo: "attach://avatar" }));
+  form.append("avatar", new File([await img.arrayBuffer()], "avatar.jpg", { type: "image/jpeg" }));
+  const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/setMyProfilePhoto`, { method: "POST", body: form });
+  out.photo = (await res.json().catch(() => ({}))).ok ?? false;
+  return out;
+}
+
+const REL_HOME_TEXT ="Привет! Здесь гайд Яны «Здоровые партнёрские отношения» и её видеоурок 👇";
 
 const UROK_TEXT =
   `Видеоурок стоит ${PRICE}, оплата через Kaspi.\n\n` +
@@ -117,7 +165,7 @@ async function catalogItemId(env) {
 async function paymentLink(env, chatId, from) {
   const saved = await env.STORE.get(`paylink:${chatId}`, "json");
   if (saved?.url && (saved.mode || "sandbox") === payMode(env)) return saved.url;
-  const key = `tg${chatId}-${Date.now()}`;
+  const key = `tg${chatId}-${Date.now()}${isRel(env) ? "-rel" : ""}`;
   const body = { static: true, amount: PRICE_KZT, description: KASPI_TITLE, external_order_id: key, external_order_id_idempotency: key };
   let { status, data } = await apipay(env, "/invoices/qr", body);
   if (status === 422 && data?.error_code === "catalog_requires_cart_items") {
@@ -136,8 +184,9 @@ async function paymentLink(env, chatId, from) {
   const who = [from?.first_name, from?.last_name].filter(Boolean).join(" ") + (from?.username ? ` (@${from.username})` : "");
   const ttl = { expirationTtl: 60 * 60 * 24 * 60 };
   await env.STORE.put(`paylink:${chatId}`, JSON.stringify({ url: data.payment_url, qr: data.static_qr_id, mode: payMode(env) }), ttl);
-  if (data.static_qr_id) await env.STORE.put(`payqr:${data.static_qr_id}`, JSON.stringify({ chatId, who }), ttl);
-  await env.STORE.put(`payorder:${key}`, JSON.stringify({ chatId, who }), ttl);
+  const order = JSON.stringify({ chatId, who, bot: env.BOT || "" });
+  if (data.static_qr_id) await env.STORE.put(`payqr:${data.static_qr_id}`, order, ttl);
+  await env.STORE.put(`payorder:${key}`, order, ttl);
   return data.payment_url;
 }
 
@@ -149,9 +198,10 @@ async function offerLesson(env, chatId, from) {
   const url = env.APIPAY_API_KEY ? await paymentLink(env, chatId, from) : null;
   if (!url) return say(env, chatId, UROK_TEXT, { reply_markup: PHONE_KEYBOARD }); // запасной путь — счёт вручную
   await track(env, "link:urok", chatId);
+  await trackFrom(env, "link", chatId);
   return say(env, chatId,
     `Видеоурок — ${PRICE}.\n\nНажми кнопку и оплати в Kaspi — урок придёт сюда автоматически сразу после оплаты.`,
-    { reply_markup: { inline_keyboard: [[{ text: `💳 Оплатить ${PRICE} в Kaspi`, url }], BACK] } });
+    { reply_markup: { inline_keyboard: [[{ text: `💳 Оплатить ${PRICE} в Kaspi`, url }], ...backRows(env)] } });
 }
 
 async function hmacOk(secret, raw, header) {
@@ -182,13 +232,15 @@ async function handleApipay(request, env) {
     (inv.external_order_id && (await env.STORE.get(`payorder:${inv.external_order_id}`, "json")));
   if (!order) { console.log("apipay: оплата без заказа", JSON.stringify(inv)); return new Response("ok"); }
 
+  const benv = botEnv(env, order.bot); // через какой бот покупали — тот и выдаёт урок
   try {
     await env.STORE.put(done, "1", { expirationTtl: 60 * 60 * 24 * 365 });
-    await env.STORE.put(`paid:${order.chatId}`, JSON.stringify({ invoice: inv.id, at: new Date().toISOString(), mode: payMode(env) }));
-    await env.STORE.delete(`paylink:${order.chatId}`);
-    const ok = await giveLesson(env, order.chatId);
+    await benv.STORE.put(`paid:${order.chatId}`, JSON.stringify({ invoice: inv.id, at: new Date().toISOString(), mode: payMode(env) }));
+    await benv.STORE.delete(`paylink:${order.chatId}`);
+    const ok = await giveLesson(benv, order.chatId);
+    await trackFrom(benv, "paid", order.chatId);
     for (const a of await getAdmins(env)) {
-      await say(env, a, `💰 Оплата ${PRICE} через Kaspi (ApiPay)\n${order.who || order.chatId}\n` +
+      await say(env, a, `💰 Оплата ${PRICE} через Kaspi (ApiPay)${isRel(benv) ? " — бот «Отношения»" : ""}\n${order.who || order.chatId}\n` +
         (ok ? "✅ Урок выдан автоматически" : "⚠️ Видео не загружено — урок НЕ выдан, пришли видео боту"));
     }
     return new Response("ok");
@@ -210,6 +262,19 @@ const UPSELL_TEXT =
   `• увидишь, какой сценарий повторяется в твоей жизни;\n` +
   `• поймёшь, откуда он взялся;\n` +
   `• узнаешь, как разорвать этот круг.\n\n` +
+  `Стоимость — ${PRICE}, оплата через Kaspi. Урок придёт сюда, в чат.`;
+
+// Бот B: то же предложение, но про отношения
+const UPSELL_TEXT_REL =
+  `🎥 Узнала себя в гайде?\n\n` +
+  `Ты снова отдаёшь больше, чем получаешь. Снова говоришь претензиями, хотя хотела просто, чтобы услышали. ` +
+  `Снова ждёшь, что он догадается сам.\n\n` +
+  `И даже с другим мужчиной сценарий часто повторяется: те же ссоры, та же обида, то же одиночество вдвоём.\n\n` +
+  `В видеоуроке (24 минуты) Яна разбирает, откуда берутся такие сценарии и как перестать их повторять.\n\n` +
+  `После урока ты:\n` +
+  `• увидишь, какой сценарий повторяется в твоих отношениях;\n` +
+  `• поймёшь, откуда он взялся;\n` +
+  `• узнаешь, с чего начать, чтобы баланс вернулся.\n\n` +
   `Стоимость — ${PRICE}, оплата через Kaspi. Урок придёт сюда, в чат.`;
 
 const PHONE_KEYBOARD = {
@@ -280,6 +345,31 @@ async function track(env, name, userId) {
   await env.STORE.put(seen, "1", { expirationTtl: 60 * 60 * 24 * 365 });
   await bump(env, `u:${name}`);
 }
+// Воронка по теме, с которой человек пришёл с ленда (src:<chat>): fu:<тема>:start/got/up/link/paid
+async function trackFrom(env, step, userId) {
+  const src = await env.STORE.get(`src:${userId}`);
+  if (src) await track(env, `fu:${src}:${step}`, userId);
+}
+
+// Сплит-тест ленда /otnosheniya: A — основной бот, B — бот «Отношения». Люди уникальные, без админов.
+async function splitText(env) {
+  const kv = (env.BASE || env).STORE;
+  const n = async (k) => Number((await kv.get(k)) || 0);
+  const pad = (v, w) => String(v).padStart(w);
+  const steps = [["Открыли", "start"], ["Получили PDF", "got"], ["«Хочу урок»", "up"], ["Ссылка Kaspi", "link"], ["Оплатили", "paid"]];
+  const lines = ["".padEnd(14) + pad("A", 5) + pad("B", 5)];
+  const v = {};
+  for (const [label, step] of steps) {
+    const a = await n(`stat:u:fu:otnosheniya:${step}`), b = await n(`${REL}:stat:u:fu:otnosheniya:${step}`);
+    v[step] = [a, b];
+    lines.push(label.padEnd(14) + pad(a, 5) + pad(b, 5));
+  }
+  const pct = (x, y) => (y ? Math.round((x / y) * 1000) / 10 + "%" : "–");
+  lines.push("Открыли→опл.".padEnd(14) + pad(pct(v.paid[0], v.start[0]), 5) + pad(pct(v.paid[1], v.start[1]), 5));
+  return `🧪 <b>Сплит «Отношения»</b> — всего, люди\n<pre>${lines.join("\n")}</pre>\n` +
+    `A — @YanaChigarkovaBot (с подпиской на канал), B — бот «Отношения» (без подписки, свой гайд).`;
+}
+
 // Воронка оплаты урока по данным ApiPay: только ссылки бота (external_order_id = tg…), без админов
 async function apipayFunnel(env) {
   if (!env.APIPAY_API_KEY) return null;
@@ -290,6 +380,7 @@ async function apipayFunnel(env) {
     if (status !== 200) { console.log("apipay stats static-qr", status, JSON.stringify(data)); return null; }
     for (const q of data.data || []) {
       if (!String(q.external_order_id || "").startsWith("tg")) continue;
+      if (/-rel$/.test(q.external_order_id) !== isRel(env)) continue; // ссылки бота B — отдельно
       const chat = String(q.external_order_id).slice(2).split("-")[0];
       if (admins.has(chat)) continue;
       ours.set(q.id, { opened: q.scan_count > 0 });
@@ -378,16 +469,17 @@ function subscribeAsk(key, via = "link") {
 // ---------- выдача ----------
 async function sendPdf(env, chatId, key, via = "link") {
   const t = TOPICS[key];
-  const pdf = await fetch(`${MATERIALS}/${t.file}`);
-  if (!pdf.ok) return say(env, chatId, "Не получилось отправить файл, попробуй ещё раз через минуту.", { reply_markup: backKb() });
+  const pdf = await fetch(`${MATERIALS}/${isRel(env) ? REL_FILE : t.file}`);
+  if (!pdf.ok) return say(env, chatId, "Не получилось отправить файл, попробуй ещё раз через минуту.", { reply_markup: backKb(env) });
   const form = new FormData();
   form.append("chat_id", String(chatId));
   form.append("caption", t.text);
-  form.append("reply_markup", JSON.stringify(backKb()));
+  if (backKb(env)) form.append("reply_markup", JSON.stringify(backKb(env)));
   form.append("document", new File([await pdf.arrayBuffer()], t.filename, { type: "application/pdf" }));
   await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
   await track(env, `got:${key}`, chatId);
   if (via === "menu") await track(env, `gotm:${key}`, chatId);
+  else await trackFrom(env, "got", chatId);
   await upsell(env, chatId);
 }
 
@@ -398,14 +490,19 @@ async function upsell(env, chatId) {
   if (!admin && (await env.STORE.get(mark))) return;
   await api(env, "sendChatAction", { chat_id: chatId, action: "typing" });
   await new Promise((res) => setTimeout(res, 2000)); // пауза, чтобы сообщение не слипалось с PDF
-  const r = await say(env, chatId, UPSELL_TEXT, {
-    reply_markup: { inline_keyboard: [[{ text: `🎥 Хочу урок — ${PRICE}`, callback_data: "up" }], BACK] },
+  const r = await say(env, chatId, isRel(env) ? UPSELL_TEXT_REL : UPSELL_TEXT, {
+    reply_markup: { inline_keyboard: [[{ text: `🎥 Хочу урок — ${PRICE}`, callback_data: "up" }], ...backRows(env)] },
   });
   if (!r.ok) return console.log("upsell failed", chatId, JSON.stringify(r));
   if (!admin) await env.STORE.put(mark, "1", { expirationTtl: 60 * 60 * 24 * 3 });
 }
 
 async function sendTopic(env, chatId, userId, key, via = "link", from = null) {
+  if (isRel(env)) { // бот B: только отношения и урок, без подписки
+    if (key === "urok") return offerLesson(env, chatId, { id: userId, ...from });
+    if (key === "otnosheniya") return sendPdf(env, chatId, key, via);
+    return say(env, chatId, REL_HOME_TEXT, { reply_markup: relHome() });
+  }
   if (!TOPICS[key]) return say(env, chatId, "Привет! Выбери тему — пришлю материал 👇", { reply_markup: menu() });
   if (key === "urok") return offerLesson(env, chatId, { id: userId, ...from });
   if (await isSubscribed(env, userId)) return sendPdf(env, chatId, key, via);
@@ -422,7 +519,7 @@ async function giveLesson(env, buyerId, { count = true } = {}) {
     caption: "Оплата прошла — вот твой видеоурок. Приятного просмотра!",
     protect_content: true,
     supports_streaming: true,
-    reply_markup: backKb(),
+    reply_markup: backKb(env),
   });
   if (count) await track(env, "got:urok", buyerId);
   return true;
@@ -431,13 +528,17 @@ async function giveLesson(env, buyerId, { count = true } = {}) {
 // ---------- сообщения админов ----------
 async function handleAdminMessage(env, msg) {
   const chatId = msg.chat.id;
+  if (msg.text === "/invite" && isRel(env)) return say(env, chatId, "Админы общие с @YanaChigarkovaBot — добавляй коллег там через /invite. Новому админу достаточно открыть этот бот и нажать Start.");
   if (msg.text === "/invite") {
     const code = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("");
     await env.STORE.put(`invite:${code}`, "1", { expirationTtl: 60 * 60 * 24 });
     await say(env, chatId, "Перешли коллеге сообщение ниже. Код одноразовый и действует 24 часа.");
     return say(env, chatId, `Открой @YanaChigarkovaBot и отправь:\n/admin ${code}`);
   }
-  if (msg.text === "/stats") return say(env, chatId, await statsText(env), { parse_mode: "HTML" });
+  if (msg.text === "/stats") {
+    if (!isRel(env)) await say(env, chatId, await statsText(env), { parse_mode: "HTML" });
+    return say(env, chatId, await splitText(env), { parse_mode: "HTML" });
+  }
   // Песочница ApiPay: имитировать оплату своей ссылки (только при APIPAY_MODE = "sandbox")
   if (msg.text === "/testpay") {
     if (env.APIPAY_MODE !== "sandbox") return say(env, chatId, "Тестовая оплата работает только в песочнице (APIPAY_MODE = sandbox).");
@@ -462,6 +563,10 @@ async function handleAdminMessage(env, msg) {
   }
   const hasVideo = await env.STORE.get("video");
   const channel = await env.STORE.get("channel_id");
+  if (isRel(env)) return say(env, chatId,
+    `Ты админ бота «Отношения» (сплит-тест). Без подписки на канал.\n` +
+    `Видеоурок: ${hasVideo ? "загружен ✅" : "не загружен — пришли видео в этот чат"}\n\n` +
+    `/stats — сплит A/B`);
   return say(env, chatId,
     `Ты админ бота. Заявки на видеоурок приходят сюда.\n` +
     `Видеоурок: ${hasVideo ? "загружен ✅" : "не загружен — пришли видео в этот чат"}\n` +
@@ -486,7 +591,7 @@ async function handlePhone(env, msg, phone) {
   await track(env, "req:urok", msg.chat.id);
   return say(env, msg.chat.id, `Номер получен 🙌 Мы выставим счёт в Kaspi на ${PRICE}. После оплаты урок придёт сюда.`, {
     reply_markup: { remove_keyboard: true },
-  }).then(() => say(env, msg.chat.id, "Пока ждёшь — можешь забрать бесплатные материалы 👇", { reply_markup: menu() }));
+  }).then(() => isRel(env) ? null : say(env, msg.chat.id, "Пока ждёшь — можешь забрать бесплатные материалы 👇", { reply_markup: menu() }));
 }
 
 // Обновить заявку у всех админов
@@ -509,6 +614,7 @@ async function handleCallback(env, cb) {
   if (kind === "t") return sendTopic(env, chatId, cb.from.id, value, "menu", cb.from);
   if (kind === "up") {
     await track(env, "up:urok", cb.from.id);
+    await trackFrom(env, "up", cb.from.id);
     return sendTopic(env, chatId, cb.from.id, "urok", "link", cb.from);
   }
   if (kind === "chk") {
@@ -525,27 +631,31 @@ async function handleCallback(env, cb) {
     return say(env, chatId, "⚠️ Видео не загружено — пришли его боту и нажми «Оплачено» ещё раз.");
   }
   if (kind === "deny") {
-    await say(env, value, `Оплата пока не прошла. Если это ошибка — напиши @${CONTACT}.`, { reply_markup: backKb() });
+    await say(env, value, `Оплата пока не прошла. Если это ошибка — напиши @${CONTACT}.`, { reply_markup: backKb(env) });
     return markRequest(env, value, cb.message, "❌ Отклонено", by);
   }
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, baseEnv) {
     const url = new URL(request.url);
+    const relPath = url.pathname === "/rel" || url.pathname === "/setup/rel";
+    const env = relPath ? botEnv(baseEnv, REL) : baseEnv;
+    if (relPath && !env.BOT_TOKEN) return new Response("BOT_TOKEN_REL не задан", { status: 404 });
 
-    if (request.method === "GET" && url.pathname === "/setup") {
+    if (request.method === "GET" && url.pathname.startsWith("/setup")) {
       const r = await api(env, "setWebhook", {
-        url: `${url.origin}/`,
+        url: `${url.origin}/${relPath ? REL : ""}`,
         secret_token: await webhookSecret(env),
         allowed_updates: ["message", "callback_query", "my_chat_member"],
       });
-      await api(env, "setMyCommands", { commands: [{ command: "start", description: "📚 Все материалы" }] });
+      await api(env, "setMyCommands", { commands: [{ command: "start", description: isRel(env) ? "📄 Гайд и урок" : "📚 Все материалы" }] });
       for (const a of await getAdmins(env)) await setAdminCommands(env, a);
+      if (isRel(env)) r.profile = await relProfile(env);
       return new Response(JSON.stringify(r), { headers: { "content-type": "application/json" } });
     }
     if (request.method !== "POST") return new Response("ok");
-    if (url.pathname === "/apipay") return handleApipay(request, env);
+    if (url.pathname === "/apipay") return handleApipay(request, baseEnv);
     if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== (await webhookSecret(env))) {
       return new Response("forbidden", { status: 403 });
     }
@@ -554,6 +664,7 @@ export default {
 
     // Бота добавили админом в канал — запоминаем канал
     const mcm = update.my_chat_member;
+    if (mcm && isRel(env)) return new Response("ok"); // бот B с каналом не работает
     if (mcm && mcm.chat.type === "channel") {
       if (["administrator", "creator"].includes(mcm.new_chat_member.status)) {
         await env.STORE.put("channel_id", String(mcm.chat.id));
@@ -592,6 +703,10 @@ export default {
     if (msg.text?.startsWith("/start")) {
       const key = msg.text.split(" ")[1];
       if (TOPICS[key]) await track(env, `start:${key}`, msg.from.id);
+      if (FREE.includes(key)) { // запоминаем тему ленда — для воронки до оплаты
+        await env.STORE.put(`src:${msg.from.id}`, key, { expirationTtl: 60 * 60 * 24 * 30 });
+        await trackFrom(env, "start", msg.from.id);
+      }
       await sendTopic(env, msg.chat.id, msg.from.id, key, "link", msg.from);
       return new Response("ok");
     }

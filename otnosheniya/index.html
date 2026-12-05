@@ -47,15 +47,25 @@ src="https://www.facebook.com/tr?id=1890747218539812&ev=PageView&noscript=1"
 <script>
 {
 const SLUG='otnosheniya';
-document.querySelectorAll('.go').forEach(a=>a.addEventListener('click',e=>{
-  e.preventDefault();const u=a.href;const start=new URL(u).searchParams.get('start');
-  try{fbq('track','Lead',{content_name:SLUG})}catch(_){}
+// Сплит-тест: A — основной бот, B — бот «Отношения». ?v=a / ?v=b — принудительно, иначе 50/50 и закрепляется за человеком.
+const BOTS={a:'YanaChigarkovaBot',b:'__BOT_B__'};
+let v=(new URLSearchParams(location.search).get('v')||'').toLowerCase();
+if(!BOTS[v]){try{v=localStorage.getItem('split_otn')}catch(_){}}
+if(!BOTS[v])v=Math.random()<.5?'a':'b';
+if(!BOTS.b||BOTS.b.startsWith('__'))v='a';
+try{localStorage.setItem('split_otn',v)}catch(_){}
+const BOT=BOTS[v];
+document.querySelectorAll('.go').forEach(a=>{
+  a.href='https://t.me/'+BOT+'?start='+SLUG;
+  a.addEventListener('click',e=>{
+  e.preventDefault();const u=a.href;
+  try{fbq('track','Lead',{content_name:SLUG,content_category:'split-'+v})}catch(_){}
   setTimeout(()=>{
-    location.href='tg://resolve?domain=YanaChigarkovaBot&start='+start;
+    location.href='tg://resolve?domain='+BOT+'&start='+SLUG;
     const fb=setTimeout(()=>{if(!document.hidden)location.href=u},1500);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(fb)},{once:true});
   },300);
-}));
+})});
 }
 </script>
 </body>
