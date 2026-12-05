@@ -84,7 +84,6 @@ const backRows = (env) => (isRel(env) ? [] : [BACK]);
 const backKb = (env) => (isRel(env) ? undefined : { inline_keyboard: [BACK] });
 const relHome = () => ({ inline_keyboard: [
   [{ text: "📄 Забрать гайд", callback_data: "t:otnosheniya" }],
-  [{ text: `🎥 Видеоурок — ${PRICE}`, callback_data: "t:urok" }],
 ] });
 // Оформление бота B: имя, описания и аватарка — копия аватарки основного бота
 async function relProfile(env) {
@@ -109,7 +108,7 @@ async function relProfile(env) {
   return out;
 }
 
-const REL_HOME_TEXT ="Привет! Здесь гайд Яны «Здоровые партнёрские отношения» и её видеоурок 👇";
+const REL_HOME_TEXT ="Привет! Здесь гайд Яны «Здоровые партнёрские отношения» 👇";
 
 const UROK_TEXT =
   `Видеоурок стоит ${PRICE}, оплата через Kaspi.\n\n` +
