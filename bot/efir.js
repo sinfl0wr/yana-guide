@@ -375,6 +375,14 @@ export default {
       for (const a of await getAdmins(env)) await api(env, "setMyCommands", { commands: ADMIN_COMMANDS, scope: { type: "chat", chat_id: Number(a) } });
       r.name = (await api(env, "setMyName", { name: "Яна Чигарькова | эфир" })).ok;
       r.about = (await api(env, "setMyShortDescription", { short_description: "Бесплатный эфир психолога Яны Чигарьковой — запись и напоминания" })).ok;
+      const img = await fetch("https://chigarkova.pages.dev/materials/efir-avatar.jpg");
+      if (img.ok) {
+        const form = new FormData();
+        form.append("photo", JSON.stringify({ type: "static", photo: "attach://avatar" }));
+        form.append("avatar", new File([await img.arrayBuffer()], "avatar.jpg", { type: "image/jpeg" }));
+        const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/setMyProfilePhoto`, { method: "POST", body: form });
+        r.photo = (await res.json().catch(() => ({}))).ok ?? false;
+      }
       r.description = (await api(env, "setMyDescription", { description: "Психолог, кандидат психологических наук. Нажми «Старт» — запишу на бесплатный эфир и напомню о нём." })).ok;
       return new Response(JSON.stringify(r), { headers: { "content-type": "application/json" } });
     }
