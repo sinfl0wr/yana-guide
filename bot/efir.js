@@ -375,7 +375,14 @@ export default {
       for (const a of await getAdmins(env)) await api(env, "setMyCommands", { commands: ADMIN_COMMANDS, scope: { type: "chat", chat_id: Number(a) } });
       r.name = (await api(env, "setMyName", { name: "Яна Чигарькова | эфир" })).ok;
       r.about = (await api(env, "setMyShortDescription", { short_description: "Бесплатный эфир психолога Яны Чигарьковой — запись и напоминания" })).ok;
-      const img = await fetch("https://chigarkova.pages.dev/materials/efir-avatar.jpg");
+      // Аватарка — та же, что у @YanaChigarkovaBot (берём с публичной страницы t.me); запасной вариант — фото с лендов
+      let img = null;
+      try {
+        const page = await (await fetch("https://t.me/YanaChigarkovaBot")).text();
+        const src = page.match(/<meta property="og:image" content="(https:\/\/cdn\d*\.(?:telesco\.pe|cdn-telegram\.org)\/[^"]+)"/)?.[1];
+        if (src) img = await fetch(src);
+      } catch {}
+      if (!img?.ok) img = await fetch("https://chigarkova.pages.dev/materials/efir-avatar.jpg");
       if (img.ok) {
         const form = new FormData();
         form.append("photo", JSON.stringify({ type: "static", photo: "attach://avatar" }));
