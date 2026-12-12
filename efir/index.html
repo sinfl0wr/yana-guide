@@ -52,7 +52,7 @@ src="https://www.facebook.com/tr?id=1890747218539812&ev=PageView&noscript=1"
 const SLUG='efir';
 document.querySelectorAll('.go').forEach(a=>a.addEventListener('click',e=>{
   e.preventDefault();const u=a.href;const start=new URL(u).searchParams.get('start');
-  try{fbq('track','Lead',{content_name:SLUG})}catch(_){}
+  try{fbq('track','CompleteRegistration',{content_name:SLUG})}catch(_){}
   setTimeout(()=>{
     location.href='tg://resolve?domain=YanaEfirBot&start='+start;
     const fb=setTimeout(()=>{if(!document.hidden)location.href=u},1500);
