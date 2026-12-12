@@ -145,7 +145,14 @@ async function statsText(env) {
     const log = await env.KV.get(`pushlog:${p.kind}`, "json");
     if (log) sent.push(`${p.title}: ${log.sent} доставлено${log.fail ? `, ${log.fail} не дошло` : ""}`);
   }
-  return `📊 <b>Эфир</b>\n<pre>${lines.join("\n")}</pre>` +
+  const srcs = JSON.parse((await env.KV.get("srcs")) || "[]");
+  const bySrc = [];
+  for (const s of srcs) bySrc.push([s, await g(`stat:start@${s}`), await g(`stat:reg@${s}`)]);
+  bySrc.sort((a, b) => b[2] - a[2] || b[1] - a[1]);
+  const srcBlock = bySrc.length
+    ? `\nПо объявлениям (id · открыли · записались):\n<pre>${bySrc.slice(0, 30).map(([s, o, r]) => `${s.slice(0, 22).padEnd(22)}${String(o).padStart(5)}${String(r).padStart(5)}`).join("\n")}</pre>`
+    : "";
+  return `📊 <b>Эфир</b>\n<pre>${lines.join("\n")}</pre>` + srcBlock +
     (sent.length ? `\nПуши:\n${sent.join("\n")}` : "") +
     `\n\nОткрыли — нажали Start. Записались — подписаны на канал и получили «Ты записана». Админы не считаются.`;
 }
@@ -168,11 +175,21 @@ async function register(env, chatId, userId) {
   const cfg = await getCfg(env);
   await env.KV.put(`u:${chatId}`, "1");
   await track(env, "reg", userId);
+  await trackSrc(env, "reg", chatId, userId);
   return say(env, chatId,
     `Ты записана на бесплатный эфир ✅\n\n${whenLine(cfg)}\n\n${ABOUT}\n\nНапомню здесь за 2 дня, за день и за час до начала. Ссылку на эфир пришлю сюда же.`);
 }
+// Источник (id объявления из utm_content) — для статистики по объявлениям
+async function trackSrc(env, name, chatId, userId) {
+  const src = await env.KV.get(`src:${chatId}`);
+  if (!src || (await isAdmin(env, userId))) return;
+  const list = JSON.parse((await env.KV.get("srcs")) || "[]");
+  if (!list.includes(src) && list.length < 200) { list.push(src); await env.KV.put("srcs", JSON.stringify(list)); }
+  await track(env, `${name}@${src}`, userId);
+}
 async function start(env, chatId, userId) {
   await track(env, "start", userId);
+  await trackSrc(env, "start", chatId, userId);
   if (await isSubscribed(env, userId)) return register(env, chatId, userId);
   return askSubscribe(env, chatId);
 }
@@ -348,6 +365,8 @@ async function handleUpdate(env, update) {
   }
   if (msg.text?.startsWith("/start")) {
     if (admin) await api(env, "setMyCommands", { commands: ADMIN_COMMANDS, scope: { type: "chat", chat_id: chatId } });
+    const src = (msg.text.split(/\s+/)[1] || "").match(/^efir-([A-Za-z0-9_-]{1,50})$/)?.[1];
+    if (src) await env.KV.put(`src:${chatId}`, src, { expirationTtl: 60 * 60 * 24 * 60 });
     return start(env, chatId, msg.from.id);
   }
   if (admin) return say(env, chatId, await statusText(env));
