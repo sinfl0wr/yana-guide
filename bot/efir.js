@@ -390,6 +390,20 @@ export default {
         const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/setMyProfilePhoto`, { method: "POST", body: form });
         r.photo = (await res.json().catch(() => ({}))).ok ?? false;
       }
+      // Канал: берём id канала основного бота (KV «channel_id» без префикса) и проверяем, что этот бот там админ
+      const mainChannel = await env.STORE.get("channel_id");
+      if (mainChannel) {
+        const me = await api(env, "getMe", {});
+        const cm = await api(env, "getChatMember", { chat_id: mainChannel, user_id: me.result?.id });
+        if (["administrator", "creator"].includes(cm.result?.status)) {
+          await env.KV.put("channel_id", mainChannel);
+          if (!(await env.KV.get("invite"))) {
+            const inv = await api(env, "createChatInviteLink", { chat_id: mainChannel, name: "Эфир" });
+            if (inv.ok) await env.KV.put("invite", inv.result.invite_link);
+          }
+          r.channel = (await env.KV.get("invite")) ? "ok" : "admin, но нет права Add Subscribers";
+        } else r.channel = "бот не админ канала";
+      }
       r.description = (await api(env, "setMyDescription", { description: "Психолог, кандидат психологических наук. Нажми «Старт» — запишу на бесплатный эфир и напомню о нём." })).ok;
       return new Response(JSON.stringify(r), { headers: { "content-type": "application/json" } });
     }
