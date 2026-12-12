@@ -52,8 +52,8 @@ src="https://www.facebook.com/tr?id=1890747218539812&ev=PageView&noscript=1"
 const SLUG='efir';
 document.querySelectorAll('.go').forEach(a=>a.addEventListener('click',e=>{
   e.preventDefault();
-  // Источник: utm_content из ссылки объявления ({{ad.id}}) уходит в бот, чтобы считать записи по объявлениям
-  const src=(new URLSearchParams(location.search).get('utm_content')||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,50);
+  // Источник: параметр ad={{ad.id}} в ссылке объявления (запасной — utm_content; utm_* режут некоторые блокировщики) уходит в бот, чтобы считать записи по объявлениям
+  const q=new URLSearchParams(location.search);const src=(q.get('ad')||q.get('utm_content')||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,50);
   const start=SLUG+(src?'-'+src:'');
   const u='https://t.me/YanaEfirBot?start='+start;
   try{fbq('track','CompleteRegistration',{content_name:SLUG})}catch(_){}
