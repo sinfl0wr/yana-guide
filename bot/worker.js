@@ -1,3 +1,4 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 // Бот выдачи материалов Яны Чигарьковой — Cloudflare Worker.
 //
 // Бесплатные темы: бот просит подписаться на канал, проверяет подписку и присылает PDF.
@@ -598,6 +599,18 @@ async function handleCallback(env, cb) {
   if (kind === "deny") {
     await say(env, value, `Оплата пока не прошла. Если это ошибка — напиши @${CONTACT}.`, { reply_markup: backKb(env) });
     return markRequest(env, value, cb.message, "❌ Отклонено", by);
+  }
+}
+
+// RPC-вход для воркера эфира (yana-efir, service binding MAIN, entrypoint Sender):
+// рассылка пушей эфира подписчикам основного бота и бота «Отношения» их же токенами. Снаружи недоступен.
+export class Sender extends WorkerEntrypoint {
+  async send(bot, method, body) {
+    const token = bot === REL ? this.env.BOT_TOKEN_REL : this.env.BOT_TOKEN;
+    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    try { return await res.json(); } catch { return { ok: false }; }
   }
 }
 

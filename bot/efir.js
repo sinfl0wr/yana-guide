@@ -4,7 +4,7 @@
 // «Ты записана» + описание эфира → пуши: за 2 дня, за день, за час, «начинаем», после эфира.
 //
 // Нужно: секрет BOT_TOKEN_EFIR, KV-привязка STORE (тот же namespace, что у yana-bot; ключи с префиксом efir:),
-// cron «* * * * *» (рассылки идут порциями по 40 сообщений в минуту), бот — админ канала Яны
+// cron «* * * * *», привязки SELF (этот же воркер) и MAIN (yana-bot, entrypoint Sender) для рассылки через все три бота, бот — админ канала Яны
 // с правом «Add Subscribers» (сам создаёт ссылку-приглашение «Эфир»). После деплоя открыть /setup.
 //
 // Админы — общий список с @YanaChigarkovaBot (KV «admins»). Новому админу достаточно нажать Start в этом боте.
@@ -12,19 +12,23 @@
 // /test d2|d1|h1|now|after · /stats
 
 const TZ = 5 * 3600e3; // Астана, UTC+5
-const BATCH = 40; // сообщений за один запуск cron (лимит подзапросов воркера)
 const CHANNEL_FALLBACK = "https://t.me/+NgwNiOxE7dswZjg6";
 const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const DEFAULT_CFG = { day: "2026-12-15", time: null, where: null, link: null, after: null };
 
+// Пуши эфира 15.12 (20:00, Zoom). Время — Астана; можно сдвинуть командой /pushtime p1 14.12 21:00.
+// Уходят ВСЕМ, кто заходил в любой из трёх ботов (эфир, основной, «Отношения»), каждому один раз —
+// через тот бот, где человек есть (приоритет: эфир → «Отношения» → основной).
 const PUSHES = [
-  { kind: "d2", offset: -48 * 3600e3, title: "за 2 дня" },
-  { kind: "d1", offset: -24 * 3600e3, title: "за день" },
-  { kind: "h1", offset: -1 * 3600e3, title: "за час" },
-  { kind: "now", offset: 0, title: "начинаем" },
-  { kind: "after", offset: 2 * 3600e3, title: "после эфира" },
+  { kind: "p1", at: "2026-12-14T20:30", title: "анонс накануне" },
+  { kind: "p2", at: "2026-12-15T10:00", title: "утро дня эфира" },
+  { kind: "p3", at: "2026-12-15T19:00", title: "за час" },
+  { kind: "p4", at: "2026-12-15T19:55", title: "за 5 минут" },
 ];
-const WINDOW = 60 * 60e3; // пуш уходит, только если с его времени прошло меньше часа (поздно выставили время — пропускаем)
+const POSTER_URL = "https://chigarkova.pages.dev/materials/efir-poster.jpg";
+const WINDOW = 60 * 60e3; // пуш уходит, только если с его времени прошло меньше часа
+const CHUNK = 35; // сообщений на одну вложенную рассылку (лимит подзапросов воркера)
+const PARALLEL = 3; // одновременно — чтобы не упереться в лимит Telegram ~30 сообщений/с на бота
 
 // ---------- KV с префиксом ----------
 const SHARED = /^admins$/;
@@ -96,24 +100,49 @@ const linkKb = (cfg, text = "🎥 Перейти на эфир") => (cfg.link ? 
 // ---------- тексты ----------
 const ABOUT = "Яна разберёт, почему одни и те же сценарии повторяются — в деньгах, в отношениях, с детьми и в реализации — и откуда они берутся.";
 
+const zoomKb = (cfg) => (cfg.link ? { reply_markup: { inline_keyboard: [[{ text: "🎥 Зайти в Zoom", url: cfg.link }]] } } : {});
 function pushMessage(kind, cfg) {
   switch (kind) {
-    case "d2":
-      return { text: `Через 2 дня — бесплатный эфир Яны Чигарьковой 🔥\n\n${whenLine(cfg)}\n\n${ABOUT}\n\nЗапиши в календарь, чтобы не пропустить.` };
-    case "d1":
-      return { text: `Эфир уже завтра ⏰\n\n${whenLine(cfg)}\n\nСсылку пришлю сюда за час до начала.` };
-    case "h1":
-      return {
-        text: `Через час начинаем 🎥\n\n${whenLine(cfg)}\n\n${cfg.link ? "Ссылка на эфир — по кнопке ниже." : "Ссылку пришлю сюда к началу."}`,
-        extra: linkKb(cfg),
-      };
-    case "now":
-      return { text: "Мы в эфире! Заходи 👇", extra: linkKb(cfg, "🎥 Зайти на эфир") };
-    case "after":
-      return cfg.after ? { text: cfg.after } : null;
+    case "p1":
+      return { photo: POSTER_URL, text:
+`Завтра мой бесплатный эфир 🔥
+
+📅 15 декабря, 20:00 по Астане
+📍 Zoom
+
+Разберу, почему одни и те же сценарии повторяются снова и снова:
+
+💸 Деньги — зарабатываешь, а они утекают сквозь пальцы. Или упираешься в один и тот же потолок дохода, сколько ни стараешься.
+
+❤️ Отношения — меняются партнёры, а ссоры, обиды и одиночество вдвоём остаются прежними.
+
+👶 Дети — обещала себе не повторять ошибок родителей, а ловишь себя на их же словах и интонациях.
+
+🧭 Реализация — чувствуешь, что способна на большее, но годами топчешься на месте.
+
+Покажу, откуда эти сценарии берутся и почему их не получается просто «взять и изменить».
+
+Ссылку на Zoom пришлю сюда перед началом.` };
+    case "p2":
+      return { text:
+`Уже сегодня в 20:00 мой эфир ⏰
+
+Подумай до вечера, какой сценарий повторяется у тебя: деньги, которые не задерживаются, одни и те же ссоры, крик на ребёнка, за который потом стыдно, или ощущение, что живёшь не своей жизнью.
+
+С этим вопросом и приходи — разберём, откуда это берётся.
+
+📍 Zoom, ссылку пришлю за час до начала.` };
+    case "p3":
+      return { text:
+`Через час начинаем 🎥
+
+Жду тебя в Zoom в 20:00 по Астане. Зайди заранее — если Zoom не установлен, он попросит скачать приложение.`, extra: zoomKb(cfg) };
+    case "p4":
+      return { text: "Через 5 минут начинаю! Заходи 👇", extra: zoomKb(cfg) };
   }
   return null;
 }
+const pushAt = (cfg, p) => Date.parse(`${(cfg.pushAt || {})[p.kind] || p.at}:00Z`) - TZ;
 
 // ---------- статистика ----------
 const day = () => new Date(Date.now() + TZ).toISOString().slice(0, 10);
@@ -195,67 +224,91 @@ async function start(env, chatId, userId) {
 }
 
 // ---------- рассылки ----------
-// Одна рассылка за раз: KV «job» = {kind, title, text, extra, cursor, idx, sent, fail}
+// Получатели: бот эфира (efir:u:*), «Отношения» (rel:seen:*), основной (seen:*) — без повторов.
+async function recipients(env) {
+  const out = [], seen = new Set();
+  const add = (bot, id) => { if (/^\d+$/.test(id) && !seen.has(id)) { seen.add(id); out.push([bot, id]); } };
+  for (const [bot, prefix] of [["efir", "efir:u:"], ["rel", "rel:seen:"], ["main", "seen:"]]) {
+    let cursor;
+    do {
+      const page = await env.STORE.list({ prefix, cursor, limit: 1000 });
+      for (const k of page.keys) add(bot, k.name.split(":").pop());
+      cursor = page.list_complete ? null : page.cursor;
+    } while (cursor);
+  }
+  for (const a of await getAdmins(env)) add("efir", a); // админы получают через бот эфира — видят, что ушло
+  return out;
+}
 async function startJob(env, kind, title, msg) {
   if (await env.KV.get("job")) return false;
-  await env.KV.put("job", JSON.stringify({ kind, title, text: msg.text, extra: msg.extra || {}, cursor: null, idx: 0, sent: 0, fail: 0 }));
+  await env.KV.put("job", JSON.stringify({ kind, title, msg, created: Date.now() }));
   return true;
+}
+const internalKey = async (env) => (await webhookSecret(env)) + "-send";
+// Вложенная рассылка (отдельный запуск воркера через привязку SELF — свой лимит подзапросов)
+async function sendChunk(env, items, msg) {
+  let sent = 0, fail = 0;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const [bot, id] of items) {
+    const method = msg.photo ? "sendPhoto" : "sendMessage";
+    const body = msg.photo
+      ? { chat_id: id, photo: msg.photo, caption: msg.text, ...(msg.extra || {}) }
+      : { chat_id: id, text: msg.text, disable_web_page_preview: true, ...(msg.extra || {}) };
+    const call = (m, b) => (bot === "efir" ? api(env, m, b) : env.MAIN.send(bot === "rel" ? "rel" : "main", m, b));
+    let r = await call(method, body).catch(() => ({ ok: false }));
+    if (!r.ok && r.error_code === 429) { await sleep(((r.parameters?.retry_after || 3) + 1) * 1000); r = await call(method, body).catch(() => ({ ok: false })); }
+    if (!r.ok && msg.photo && r.error_code === 400) // картинка не загрузилась — шлём текстом
+      r = await call("sendMessage", { chat_id: id, text: msg.text, disable_web_page_preview: true, ...(msg.extra || {}) }).catch(() => ({ ok: false }));
+    if (r.ok) sent++; else fail++;
+  }
+  return { sent, fail };
 }
 async function runJob(env) {
   const job = await env.KV.get("job", "json");
   if (!job) return false;
-  let budget = BATCH;
-  while (budget > 0) {
-    const page = await env.KV.list({ prefix: "u:", cursor: job.cursor || undefined, limit: 100 });
-    const keys = page.keys.slice(job.idx);
-    for (const k of keys) {
-      if (budget <= 0) break;
-      const chatId = k.name.slice("efir:u:".length);
-      const r = await say(env, chatId, job.text, job.extra);
-      budget--;
-      if (r.ok) job.sent++;
-      else if (r.error_code === 429) { // Telegram просит подождать — продолжим со следующего запуска
-        await env.KV.put("job", JSON.stringify(job));
-        return true;
-      } else {
-        job.fail++; // например, человек заблокировал бота
-      }
-      job.idx++;
-    }
-    if (job.idx >= page.keys.length) {
-      if (page.list_complete) {
-        await env.KV.delete("job");
-        await env.KV.put(`pushlog:${job.kind}`, JSON.stringify({ sent: job.sent, fail: job.fail, at: Date.now() }));
-        await tellAdmins(env, `📨 Рассылка «${job.title}» ушла: доставлено ${job.sent}${job.fail ? `, не дошло ${job.fail}` : ""}.`);
-        return true;
-      }
-      job.cursor = page.cursor;
-      job.idx = 0;
-    }
-  }
+  if (job.started && Date.now() - job.started < 10 * 60e3) return true; // уже идёт
+  job.started = Date.now();
   await env.KV.put("job", JSON.stringify(job));
+  const list = await recipients(env);
+  const chunks = [];
+  for (let i = 0; i < list.length; i += CHUNK) chunks.push(list.slice(i, i + CHUNK));
+  const key = await internalKey(env);
+  let sent = 0, fail = 0, next = 0;
+  const worker = async () => {
+    while (next < chunks.length) {
+      const c = chunks[next++];
+      try {
+        const res = await env.SELF.fetch("https://self/_send", { method: "POST", headers: { "x-key": key, "content-type": "application/json" }, body: JSON.stringify({ items: c, msg: job.msg }) });
+        const j = await res.json();
+        sent += j.sent; fail += j.fail;
+      } catch (e) { fail += c.length; console.log("chunk error", String(e)); }
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  const by = { efir: 0, rel: 0, main: 0 };
+  for (const [b] of list) by[b]++;
+  await env.KV.delete("job");
+  await env.KV.put(`pushlog:${job.kind}`, JSON.stringify({ sent, fail, at: Date.now() }));
+  await tellAdmins(env, `📨 Пуш «${job.title}» ушёл: доставлено ${sent} из ${list.length}${fail ? ` (не дошло ${fail} — заблокировали бота и т.п.)` : ""}.\nЧерез бота эфира: ${by.efir}, «Отношения»: ${by.rel}, основного: ${by.main}.`);
   return true;
 }
 async function tick(env) {
   if (await runJob(env)) return;
   const cfg = await getCfg(env);
-  const at = startAt(cfg);
-  if (!at) return;
   const now = Date.now();
-  // Ссылки нет за 3 часа до эфира — напомнить админам один раз
-  if (!cfg.link && now >= at - 3 * 3600e3 && now < at && !(await env.KV.get(`warned:${at}`))) {
-    await env.KV.put(`warned:${at}`, "1", { expirationTtl: 60 * 60 * 24 * 7 });
-    await tellAdmins(env, "⚠️ До эфира меньше 3 часов, а ссылки нет. Пришли её командой /link https://…");
+  const p3 = pushAt(cfg, PUSHES[2]);
+  if (!cfg.link && now >= p3 - 2 * 3600e3 && now < p3 && !(await env.KV.get(`warned:${p3}`))) {
+    await env.KV.put(`warned:${p3}`, "1", { expirationTtl: 60 * 60 * 24 * 7 });
+    await tellAdmins(env, "⚠️ Через 2 часа пуш «за час» со ссылкой на Zoom, а ссылки нет. Пришли её командой /link https://…");
   }
   for (const p of PUSHES) {
-    const t = at + p.offset;
+    const t = pushAt(cfg, p);
     if (now < t || now >= t + WINDOW) continue;
-    const mark = `done:${p.kind}:${at}`;
+    const mark = `done:${p.kind}:${t}`;
     if (await env.KV.get(mark)) continue;
-    const msg = pushMessage(p.kind, cfg);
     await env.KV.put(mark, "1", { expirationTtl: 60 * 60 * 24 * 30 });
-    if (!msg) continue; // «после эфира» без текста — пропускаем
-    await startJob(env, p.kind, p.title, msg);
+    await startJob(env, p.kind, p.title, pushMessage(p.kind, cfg));
+    await runJob(env);
     return;
   }
 }
@@ -267,18 +320,18 @@ async function statusText(env) {
   const fmt = (ms) => new Date(ms + TZ).toISOString().slice(5, 16).replace("T", " ").replace(/^(\d\d)-(\d\d)/, "$2.$1");
   let regs = 0, cursor;
   do { const p = await env.KV.list({ prefix: "u:", cursor, limit: 1000 }); regs += p.keys.length; cursor = p.list_complete ? null : p.cursor; } while (cursor);
-  const pushes = PUSHES.map((p) => {
-    if (!at) return `• ${p.title}: ждёт времени эфира`;
-    if (p.kind === "after" && !cfg.after) return `• ${p.title}: текст не задан (/after)`;
-    return `• ${p.title}: ${fmt(at + p.offset)}`;
-  });
+  const pushes = [];
+  for (const p of PUSHES) {
+    const log = await env.KV.get(`pushlog:${p.kind}`, "json");
+    pushes.push(`• ${p.kind} ${p.title}: ${fmt(pushAt(cfg, p))}${log ? ` — ушёл, доставлено ${log.sent}` : ""}`);
+  }
   const job = await env.KV.get("job", "json");
   return `📅 Эфир\n${whenLine(cfg)}\n` +
     `🔗 Ссылка: ${cfg.link || "нет — /link https://…"}\n` +
     `Канал: ${(await env.KV.get("channel_id")) ? "проверка подписки включена ✅" : "бот не админ канала — подписку не проверяю"}\n` +
     `Записаны сейчас: ${regs}\n\nПуши (время Астаны):\n${pushes.join("\n")}` +
-    (job ? `\n\n⏳ Идёт рассылка «${job.title}»: ${job.sent} отправлено` : "") +
-    `\n\n/time 15.12 19:00 — дата и время\n/where Zoom — где проходит\n/link https://… — ссылка\n/after текст — пуш после эфира (через 2 ч после начала)\n/post текст — разослать всем сейчас\n/test h1 — прислать пуш себе (d2, d1, h1, now, after)\n/stats — статистика`;
+    (job ? `\n\n⏳ Идёт рассылка «${job.title}»` : "") +
+    `\n\nПуши уходят всем из трёх ботов (эфир, основной, «Отношения»), каждому один раз.\n/link https://… — ссылка на Zoom (уйдёт в p3 и p4)\n/pushtime p1 14.12 21:00 — сдвинуть пуш\n/test p1 — прислать пуш себе (p1–p4)\n/post текст — разослать всем сейчас\n/stats — статистика`;
 }
 
 async function handleAdmin(env, msg) {
@@ -309,22 +362,25 @@ async function handleAdmin(env, msg) {
     if (!/^https?:\/\/\S+$/.test(arg)) return say(env, chatId, "Формат: /link https://zoom.us/j/…");
     cfg.link = arg;
     await putCfg(env, cfg);
-    return say(env, chatId, `✅ Ссылка сохранена. Она уйдёт в пушах «за час» и «начинаем».`);
+    return say(env, chatId, `✅ Ссылка сохранена. Она уйдёт кнопкой в пушах «за час» и «за 5 минут».`);
   }
-  if (cmd === "/after") {
-    cfg.after = arg && arg !== "off" ? arg : null;
+  if (cmd === "/pushtime") {
+    const m = arg.match(/^(p[1-4])\s+(\d{1,2})\.(\d{1,2})\s+(\d{1,2}):(\d{2})$/);
+    if (!m) return say(env, chatId, "Формат: /pushtime p1 14.12 21:00 (время Астаны)");
+    const year = new Date(Date.now() + TZ).getUTCFullYear();
+    cfg.pushAt = { ...(cfg.pushAt || {}), [m[1]]: `${year}-${m[3].padStart(2, "0")}-${m[2].padStart(2, "0")}T${m[4].padStart(2, "0")}:${m[5]}` };
     await putCfg(env, cfg);
-    return say(env, chatId, cfg.after ? "✅ Текст пуша после эфира сохранён. Проверь: /test after" : "✅ Пуш после эфира выключен");
+    return say(env, chatId, "✅ Время пуша изменено.\n\n" + (await statusText(env)));
   }
   if (cmd === "/post") {
-    if (!arg) return say(env, chatId, "Формат: /post текст — уйдёт всем записавшимся");
+    if (!arg) return say(env, chatId, "Формат: /post текст — уйдёт всем из трёх ботов");
     const ok = await startJob(env, "post", "сообщение всем", { text: arg });
-    return say(env, chatId, ok ? "⏳ Рассылка запущена, пришлю итог." : "Сейчас уже идёт рассылка — подожди, пока закончится.");
+    return say(env, chatId, ok ? "⏳ Рассылка уйдёт в течение минуты, пришлю итог." : "Сейчас уже идёт рассылка — подожди, пока закончится.");
   }
   if (cmd === "/test") {
-    const m = pushMessage(arg || "h1", cfg);
-    if (!m) return say(env, chatId, arg === "after" ? "Текст пуша после эфира не задан: /after текст" : "Варианты: /test d2, d1, h1, now, after");
-    return say(env, chatId, m.text, m.extra || {});
+    const m = pushMessage(arg || "p1", cfg);
+    if (!m) return say(env, chatId, "Варианты: /test p1, p2, p3, p4");
+    return sendChunk(env, [["efir", String(chatId)]], m);
   }
   return null;
 }
@@ -427,6 +483,11 @@ export default {
       return new Response(JSON.stringify(r), { headers: { "content-type": "application/json" } });
     }
     if (request.method !== "POST") return new Response("ok");
+    if (url.pathname === "/_send") {
+      if (request.headers.get("x-key") !== (await internalKey(env))) return new Response("forbidden", { status: 403 });
+      const { items, msg } = await request.json();
+      return Response.json(await sendChunk(env, items, msg));
+    }
     if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== (await webhookSecret(env))) {
       return new Response("forbidden", { status: 403 });
     }
