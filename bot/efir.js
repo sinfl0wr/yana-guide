@@ -378,9 +378,14 @@ async function handleAdmin(env, msg) {
     return say(env, chatId, ok ? "⏳ Рассылка уйдёт в течение минуты, пришлю итог." : "Сейчас уже идёт рассылка — подожди, пока закончится.");
   }
   if (cmd === "/test") {
-    const m = pushMessage(arg || "p1", cfg);
-    if (!m) return say(env, chatId, "Варианты: /test p1, p2, p3, p4");
-    return sendChunk(env, [["efir", String(chatId)]], m);
+    // /test p1 — себе через бота эфира; /test p1 all — себе через все три бота (проверка связки)
+    const [kind, all] = arg.split(/\s+/);
+    const m = pushMessage(kind || "p1", cfg);
+    if (!m) return say(env, chatId, "Варианты: /test p1, p2, p3, p4 (добавь all — через все три бота)");
+    const bots = all === "all" ? ["efir", "rel", "main"] : ["efir"];
+    const r = await sendChunk(env, bots.map((b) => [b, String(chatId)]), m);
+    if (all === "all") return say(env, chatId, `Тест через ${bots.join(", ")}: дошло ${r.sent}, ошибок ${r.fail}`);
+    return r;
   }
   return null;
 }
