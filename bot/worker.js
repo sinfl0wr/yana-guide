@@ -17,6 +17,9 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 const MATERIALS = "https://chigarkova.pages.dev/materials";
 const CONTACT = "YanaChigarkovaa";
 const PRICE = "2 000 ₸";
+// Видеоурок бесплатный (с 17.12.2026): выдаётся после подписки на канал, без оплаты.
+// Платный путь (ApiPay / счёт вручную) остаётся в коде — вернуть: LESSON_FREE = false.
+const LESSON_FREE = true;
 
 // Ссылки-приглашения в канал по темам — по ним же Telegram считает вступления
 const CHANNEL_LINKS = {
@@ -56,7 +59,7 @@ const TOPICS = {
     gift: "гайд «Предназначение и реализация»",
     text: "Держи гайд «Предназначение и реализация».",
   },
-  urok: { title: `🎥 Видеоурок — ${PRICE}` },
+  urok: { title: LESSON_FREE ? "🎥 Видеоурок — бесплатно" : `🎥 Видеоурок — ${PRICE}`, gift: "видеоурок" },
 };
 const FREE = ["dengi", "otnosheniya", "deti", "prednaznachenie"];
 
@@ -191,6 +194,7 @@ async function paymentLink(env, chatId, from) {
 }
 
 async function offerLesson(env, chatId, from) {
+  if (LESSON_FREE) return freeLesson(env, chatId, from?.id || chatId);
   if (await paidRecord(env, chatId)) {
     await say(env, chatId, "Ты уже оплатила урок 🙌 Отправляю ещё раз.");
     return giveLesson(env, chatId, { count: false });
@@ -201,6 +205,17 @@ async function offerLesson(env, chatId, from) {
   return say(env, chatId,
     `Видеоурок — ${PRICE}.\n\nНажми кнопку и оплати в Kaspi — урок придёт сюда автоматически сразу после оплаты.`,
     { reply_markup: { inline_keyboard: [[{ text: `💳 Оплатить ${PRICE} в Kaspi`, url }], ...backRows(env)] } });
+}
+
+// Бесплатная выдача: подписка на канал → видео
+async function freeLesson(env, chatId, userId) {
+  if (!(await isSubscribed(env, userId))) {
+    const ask = subscribeAsk(env, "urok");
+    return say(env, chatId, ask.text, ask.extra);
+  }
+  if (await giveLesson(env, chatId)) return;
+  await say(env, chatId, "Урок скоро будет здесь — загружаем видео. Загляни чуть позже 🙏", { reply_markup: backKb(env) });
+  for (const a of await getAdmins(env)) await say(env, a, `⚠️ Человек запросил бесплатный урок${isRel(env) ? " в боте «Отношения»" : ""}, а видео не загружено — пришли видео боту.`);
 }
 
 async function hmacOk(secret, raw, header) {
@@ -260,7 +275,7 @@ const UPSELL_TEXT =
   `• увидишь, какой сценарий повторяется в твоей жизни;\n` +
   `• поймёшь, откуда он взялся;\n` +
   `• узнаешь, как разорвать этот круг.\n\n` +
-  `Стоимость — ${PRICE}, оплата через Kaspi. Урок придёт сюда, в чат.`;
+  (LESSON_FREE ? `Урок бесплатный — нажми кнопку, и он придёт сюда, в чат.` : `Стоимость — ${PRICE}, оплата через Kaspi. Урок придёт сюда, в чат.`);
 
 // Бот B: то же предложение, но про отношения
 const UPSELL_TEXT_REL =
@@ -273,7 +288,7 @@ const UPSELL_TEXT_REL =
   `• увидишь, какой сценарий повторяется в твоих отношениях;\n` +
   `• поймёшь, откуда он взялся;\n` +
   `• узнаешь, с чего начать, чтобы баланс вернулся.\n\n` +
-  `Стоимость — ${PRICE}, оплата через Kaspi. Урок придёт сюда, в чат.`;
+  (LESSON_FREE ? `Урок бесплатный — нажми кнопку, и он придёт сюда, в чат.` : `Стоимость — ${PRICE}, оплата через Kaspi. Урок придёт сюда, в чат.`);
 
 const PHONE_KEYBOARD = {
   keyboard: [[{ text: "📱 Отправить мой номер", request_contact: true }], [{ text: BACK_TEXT }]],
@@ -393,12 +408,12 @@ async function statsText(env) {
       await row(" Получили PDF", `got:${k}`),
       await row("  через меню", `gotm:${k}`));
   }
-  lines.push("", `УРОК ${PRICE}`,
+  lines.push("", LESSON_FREE ? "УРОК (бесплатно)" : `УРОК ${PRICE}`,
     await row(" Открыли", "start:urok"),
     await row(" «Хочу урок»", "up:urok"),
     await row(" Ссылка Kaspi", "link:urok"));
   let funnel = null;
-  try { funnel = await apipayFunnel(env); } catch (e) { console.log("apipay stats error", e?.message || e); }
+  if (!LESSON_FREE) try { funnel = await apipayFunnel(env); } catch (e) { console.log("apipay stats error", e?.message || e); }
   const vals = (label, [a, b, c]) => label.padEnd(13) + pad(a, 4) + pad(b, 5) + pad(c, 6);
   if (funnel) {
     lines.push(
@@ -406,7 +421,7 @@ async function statsText(env) {
       vals(" «Оплатить»", funnel.tap),
       vals(" Экран Kaspi", funnel.kaspi),
       vals(" Оплатили", funnel.paid));
-  } else if (env.APIPAY_API_KEY) {
+  } else if (env.APIPAY_API_KEY && !LESSON_FREE) {
     lines.push(" ApiPay: нет данных");
   }
   lines.push(
@@ -464,8 +479,9 @@ async function upsell(env, chatId, from = null) {
   await api(env, "sendChatAction", { chat_id: chatId, action: "typing" });
   await new Promise((res) => setTimeout(res, 2000)); // пауза, чтобы сообщение не слипалось с PDF
   // Кнопка сразу ведёт в Kaspi (без промежуточного сообщения). Если уже оплачено или ApiPay не дал ссылку — старый путь через callback
-  const url = !(await paidRecord(env, chatId)) && env.APIPAY_API_KEY ? await paymentLink(env, chatId, from || { id: chatId }) : null;
-  const btn = url ? { text: `🎥 Хочу урок — ${PRICE}`, url } : { text: `🎥 Хочу урок — ${PRICE}`, callback_data: "up" };
+  const url = !LESSON_FREE && !(await paidRecord(env, chatId)) && env.APIPAY_API_KEY ? await paymentLink(env, chatId, from || { id: chatId }) : null;
+  const label = LESSON_FREE ? "🎥 Получить урок бесплатно" : `🎥 Хочу урок — ${PRICE}`;
+  const btn = url ? { text: label, url } : { text: label, callback_data: "up" };
   const r = await say(env, chatId, isRel(env) ? UPSELL_TEXT_REL : UPSELL_TEXT, {
     reply_markup: { inline_keyboard: [[btn], ...backRows(env)] },
   });
@@ -490,7 +506,7 @@ async function giveLesson(env, buyerId, { count = true } = {}) {
   await api(env, "sendVideo", {
     chat_id: buyerId,
     video,
-    caption: "Оплата прошла — вот твой видеоурок. Приятного просмотра!",
+    caption: LESSON_FREE ? "Вот твой видеоурок. Приятного просмотра!" : "Оплата прошла — вот твой видеоурок. Приятного просмотра!",
     protect_content: true,
     supports_streaming: true,
     reply_markup: backKb(env),
@@ -530,7 +546,7 @@ async function handleAdminMessage(env, msg) {
   const video = msg.video || (msg.document?.mime_type?.startsWith("video/") ? msg.document : null);
   if (video) {
     await env.STORE.put("video", video.file_id);
-    return say(env, chatId, "✅ Видеоурок сохранён. Бот будет выдавать его сразу после оплаты.");
+    return say(env, chatId, LESSON_FREE ? "✅ Видеоурок сохранён. Бот выдаёт его бесплатно после подписки на канал." : "✅ Видеоурок сохранён. Бот будет выдавать его сразу после оплаты.");
   }
   const hasVideo = await env.STORE.get("video");
   const channel = await env.STORE.get("channel_id");
@@ -585,6 +601,7 @@ async function handleCallback(env, cb) {
   }
   if (kind === "chk") {
     const via = src === "m" ? "menu" : "link";
+    if (value === "urok") return freeLesson(env, chatId, cb.from.id);
     if (await isSubscribed(env, cb.from.id)) return sendPdf(env, chatId, value, via, cb.from);
     { const ask = subscribeAsk(env, value, via); return say(env, chatId, `Пока не вижу подписки 🙈\n\n${ask.text}`, ask.extra); }
   }
